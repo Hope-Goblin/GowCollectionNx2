@@ -19,10 +19,7 @@ one() { # compiler, source, object, flags...: only when something is newer
 }
 export -f one
 for n in 1 2; do
-    O=$W/obj$n; mkdir -p "$O"/{rt,gow$n,libc,libfios2}; export O n
-    # the recompiled game
-    export GF="$ARCH -DARC_STATIC -O2 -w -fwrapv -fno-strict-aliasing -ffp-contract=off -fno-math-errno -fno-trapping-math -I$RT/runtime/arm -I$W/gen$n/inc"
-    for m in gow$n libc libfios2; do ls -S "$W/gen$n/$m"/*.c | xargs -P"$JOBS" -I{} bash -c 'one ${PRE}gcc {} $O/'$m'/$(basename {} .c).o $GF -I'"$W/gen$n/$m"; done
+    O=$W/obj$n; mkdir -p "$O/rt"; export O n
     # the runtime, the renderer and the console's side
     export IN="-I$RT/runtime/arm -I$RT/runtime/vitart -I$RT/third_party/libatrac9/src -I$RT/third_party/stb -I$RT/third_party/font8x8 -I$PORT/src -I$PORT/src/third_party -I$PORT/src/compat -I$D -isystem $DRAKO3D/include -isystem $DEVKITPRO/libounce/include"
     ls "$RT"/third_party/libatrac9/src/*.c | xargs -P"$JOBS" -I{} bash -c 'one ${PRE}gcc {} $O/rt/at9_$(basename {} .c).o $ARCH -O2 -w $IN'
@@ -31,7 +28,7 @@ for n in 1 2; do
     python3 "$PORT/src/ui/embed.py" $n "$O/ui_data.S"; "${PRE}gcc" $ARCH -c "$O/ui_data.S" -o "$O/rt/ui_data.o"
     E=$W/gow$n.elf
     "${PRE}g++" -specs="$W/switch.specs" -mcpu=cortex-a78c+crypto -mtp=soft -ftls-model=local-exec -fPIE -Wl,--gc-sections -Wl,--no-relax -Wl,--wrap=svcUnmapTransferMemory -Wl,-Map,"$W/gow$n.map" \
-        -L"$DEVKITPRO/libounce/lib" "$O"/{rt,gow$n,libc,libfios2}/*.o "$DRAKO3D/lib/libdrako3d.a" -lnx -lm -o "$E"
+        -L"$DEVKITPRO/libounce/lib" "$O"/rt/*.o "$DEVKITPRO/portlibs/switch2/lib/kaihen-jit.o" "$DRAKO3D/lib/libdrako3d.a" -lnx -lm -o "$E"
     bash "$W/src/checks/check-elf.sh" "$E"; bash "$W/src/checks/svc-audit.sh" "$E"
     tool() { command -v "$1" || find "$DEVKITPRO/tools" -name "$1" | head -1; }
     "$(tool nacptool)" --create "God of War $([ $n = 2 ] && echo II || echo I)" "Hope Goblin" "$VERSION" "$W/gow$n.nacp"

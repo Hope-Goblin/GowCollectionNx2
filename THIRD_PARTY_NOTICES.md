@@ -28,9 +28,10 @@ The pictures in `src/ui/art` are original: `scene.c` draws them from formulas.
 | [devkitPro](https://devkitpro.org), [ouncebrew](https://github.com/ouncebrew): devkitA64, libounce, drako3d (from deko3d, by fincs), uam2 | see `docker/Dockerfile` | their own; libounce and drako3d (ISC, zlib) are linked into the programs |
 
 **About the vitaRT runtime.** Its repositories are public but state no licence, so its author keeps all rights. This repository
-does not copy it: `patches/vitart.patch` and `patches/menu.patch` hold only this port's changes and the lines around them that a patch needs, as gow-collection-nx does. Ask its author before distributing anything built with it.
+does not copy it: `patches/vitart.patch` and `patches/menu.patch` hold only this port's changes and the lines around them that a patch needs, as
+gow-collection-nx does. `GodOfWar1.nro` and `GodOfWar2.nro` do contain it, compiled, so sharing them takes luisxl15's permission.
 
 ## The game
 
 *God of War*, *God of War II* and everything in them belong to Sony Interactive Entertainment. Nothing of them is here, and what
-the build makes from your copy must not be distributed.
+the build makes from your copy (`game.bin`, `shaders.pak`) must not be distributed.

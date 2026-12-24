@@ -1,13 +1,19 @@
 # How it works
 
 ```
-gow1.elf  ──armrecomp──▶ C ──┐
-psarc ─── GXP shaders ──▶ GLSL ──uam2──▶ shaders.pak     (loaded whole before the first picture)
-runtime (vitaRT) + src/ ─────┴──devkitA64──▶ GodOfWar1.nro
+on your PC, from your copy:
+  gow1.elf ──armrecomp──▶ C ──gcc──▶ game.bin
+           ──shaders────▶ GLSL ──uam2──▶ shaders.pak     (loaded whole before the first picture)
+the port, the same for everybody:
+  runtime (vitaRT) + src/ ──devkitA64──▶ GodOfWar1.nro
 ```
 
 **The game's code.** `armrecomp` turns the Vita's ARM instructions into C, one function for each of the game's. `recomp/genmod.py`
 runs it and adapts the result: the processor's registers live in a structure that each thread has, calls between functions are direct, and the few instructions it leaves out are written by hand in `simd_extra.py`.
+
+**Two files instead of one.** The converted code is the game's, so it is not in the port. It is linked on its own into `game.bin`, one block
+that asks the port for five things: a call to the system, an unknown jump, two kinds of error, and where the memory is. `src/nx_game.cpp` checks
+the file, writes the real addresses into it and has kaiHEN map it as code, the way emulators do with theirs. From then on it runs as if it had always been there.
 
 **The Vita's system.** The game asks its system for threads, files, sound and pictures. luisxl15's vitaRT answers those calls;
 `patches/vitart.patch` teaches it the Switch 2 and removes what slowed it there.
@@ -29,11 +35,16 @@ the game's threads were working on, and the time spent on files, textures and me
 kaiHEN lets a program use a short list of system calls and ends it on any other, or on reading the virtual timer (`cntvct_el0`). There
 are no crash reports, so `boot.txt` marks each step of the start, and the program always closes through the console's own way out. Memory given to a system service disappears from the program while the call lasts; that is why file reads go through buffers of their own.
 
+## The version check
+
+Off unless the player turns it on. `src/nx_update.cpp` then asks GitHub for `latest.txt` once per start, over HTTPS, on a thread nothing waits for. It
+sends nothing about the console and downloads nothing else. If the program ever ends in the middle of a check, the option turns itself off.
+
 ## Files on the SD card
 
 ```
 switch/GodOfWar1.nro, GodOfWar2.nro
 switch/gow-nx-sw2/game/PCSA00126/      your game
-switch/gow-nx-sw2/gow1/, gow2/         shaders.pak, log.txt, boot.txt
+switch/gow-nx-sw2/gow1/, gow2/         game.bin, shaders.pak, log.txt, boot.txt
 switch/gow-nx-sw2/gowN/data/           saved games, options, trophies
 ```

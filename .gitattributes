@@ -3,3 +3,4 @@
 *.patch -text
 *.jpg binary
 *.ttf binary
+*.bat text eol=crlf

@@ -1,5 +1,7 @@
 // God of War I / II on the Switch 2: start, threads, memory, input, sound, exit.
 #include "nx.h"
+#include "nx_game.h"
+#include "nx_update.h"
 #include "vitart.h"
 #include "spike.h"
 #include "ui/launcher_nx.h"
@@ -308,18 +310,40 @@ int main(int, char **) {
     }
     struct stat st;
     std::string app = g_root + "/game/PCSA00126";
-    if (stat((app + "/exec/" + name + "_psp2_SCEA.psarc").c_str(), &st) != 0) boot_mark("exec/<game>_psp2_SCEA.psarc not found");
-    if (stat(app.c_str(), &st) != 0 || stat((g + "/shaders.pak").c_str(), &st) != 0) {
+    const std::string psarc = app + "/exec/" + name + "_psp2_SCEA.psarc", code = g + "/game.bin";
+    const GameFile look = game_file_look(code);
+    if (stat(psarc.c_str(), &st) != 0 || stat((g + "/shaders.pak").c_str(), &st) != 0 || look == GameFile::Missing) {
         static const char *const t[3] = {"Game files missing", "Faltan archivos del juego", "Il manque des fichiers du jeu"};
-        const std::string l = "\n\n" + app.substr(1) + "\n" + g.substr(1) + "/shaders.pak";
+        const std::string l = "\n\n" + psarc.substr(1) + "\n" + code.substr(1) + "\n" + g.substr(1) + "/shaders.pak";
         return stop("game files missing", t, {"These have to be on the SD card, made from your own copy of the game:" + l,
             "Esto tiene que estar en la tarjeta SD, hecho a partir de tu propia copia del juego:" + l, "Ceci doit se trouver sur la carte SD, tir\xC3\xA9 de ta propre copie du jeu :" + l});
     }
+    auto bad_file = [&](GameFile r) {
+        const bool old = r == GameFile::OtherVersion;
+        static const char *const t1[3] = {"Make your game file again", "Vuelve a crear tu archivo del juego", "Refais ton fichier du jeu"};
+        static const char *const t2[3] = {"The game file is damaged", "El archivo del juego est\xC3\xA1 da\xC3\xB1" "ado", "Le fichier du jeu est ab\xC3\xAEm\xC3\xA9"};
+        const std::string l = "\n\n" + code.substr(1);
+        return old ? stop("game.bin is for another version of the port", t1, {
+            "This version of the port needs a new game file. Run the builder on your PC again and copy it here:" + l,
+            "Esta versi\xC3\xB3n del port necesita un archivo del juego nuevo. Ejecuta otra vez el creador en tu PC y copia aqu\xC3\xAD:" + l,
+            "Cette version du portage demande un nouveau fichier du jeu. Relance le cr\xC3\xA9" "ateur sur ton PC et copie-le ici :" + l})
+            : stop("game.bin is damaged", t2, {"Copy it again from your PC:" + l, "C\xC3\xB3pialo otra vez desde tu PC:" + l, "Copie-le \xC3\xA0 nouveau depuis ton PC :" + l});
+    };
+    if (look != GameFile::Ok) return bad_file(look);
     if (screen_up() && !screen_run()) {
         boot_mark("closed from the start screen");
         screen_close();
         return 0;
     }
+    update::leave();
+    if (const GameFile r = game_file_load(code); r == GameFile::NotMapped) {
+        static const char *const t[3] = {"kaiHEN could not load the game", "kaiHEN no pudo cargar el juego", "kaiHEN n'a pas pu charger le jeu"};
+        return stop("game.bin could not be mapped", t, {
+            "The game's code did not load. Update kaiHEN, restart the console and try again.\n\nIf it happens again, send boot.txt from this game's folder.",
+            "El c\xC3\xB3" "digo del juego no carg\xC3\xB3. Actualiza kaiHEN, reinicia la consola e int\xC3\xA9ntalo de nuevo.\n\nSi vuelve a pasar, env\xC3\xADa boot.txt, que est\xC3\xA1 en la carpeta de este juego.",
+            "Le code du jeu ne s'est pas charg\xC3\xA9. Mets kaiHEN \xC3\xA0 jour, red\xC3\xA9marre la console et r\xC3\xA9" "essaie.\n\nSi \xC3\xA7" "a recommence, envoie boot.txt, dans le dossier de ce jeu."});
+    } else if (r != GameFile::Ok) return bad_file(r);
+    boot_mark("game file loaded");
     std::set_terminate([] {
         const char *w = "std::terminate";
         static char buf[200];

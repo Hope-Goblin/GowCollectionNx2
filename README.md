@@ -1,9 +1,9 @@
 # God of War Collection for Nintendo Switch 2
 
-Welcome! This project lets you play **God of War I and II** natively on a Nintendo Switch 2 with kaiHEN, built from your
-own copy of the PlayStation Vita collection. It is not an emulator: the games' code is converted into a program for the Switch 2.
+Welcome! This project lets you play **God of War I and II** natively on a Nintendo Switch 2 with kaiHEN, using your own copy
+of the PlayStation Vita collection. It is not an emulator: the games' code is converted to run directly on the Switch 2.
 
-You don't need to know how to program. Get your game ready, run one command, wait, and copy the result to your SD card.
+You don't need to know how to program. Download the port, drag your game folder onto one file, wait, and copy the result to your SD card.
 
 *[En español](README.es.md)*
 
@@ -19,6 +19,7 @@ You don't need to know how to program. Get your game ready, run one command, wai
 - Shaders prepared before the game starts, so nothing has to be compiled while you play.
 - Switch button pictures in the on-screen hints, and trophies.
 - Optional extras: enemy health bars, automatic finishers, edge smoothing and an FPS counter.
+- An optional check for new versions, off until you turn it on.
 
 ## Which game you need
 
@@ -39,6 +40,15 @@ port is made for the exact programs in this version, so the build checks yours a
 > **The game is not included.** You need your own copy, already decrypted. A `.pkg` file will not work as it is. This project has
 > no tools or keys for decrypting it, and we can't help with that step or with finding the game.
 
+## How it fits together
+
+| | What it is | Where it comes from |
+|---|---|---|
+| **The port** | `GodOfWar1.nro` and `GodOfWar2.nro` | Download it here. There is nothing of the game in it. |
+| **Your game files** | The games' code and shaders, converted for the Switch 2 | You make them on your PC, from your own copy. |
+
+You make your game files **once**. After that, updating the port usually means replacing two small files.
+
 ## Tutorial
 
 ### Before you start
@@ -47,11 +57,15 @@ port is made for the exact programs in this version, so the build checks yours a
 - [ ] At least one installed game on it (you will open the Homebrew Menu through it)
 - [ ] An SD card with 4 GB free
 - [ ] Your game, as described [above](#which-game-you-need)
-- [ ] A PC with Windows or Linux, 25 GB free and an internet connection
+- [ ] A PC with Windows or Linux and an Intel or AMD processor, 25 GB free and an internet connection
 
-The first build takes one and a half to two hours, but nearly all of that is waiting.
+Set aside an hour or two for the first time. Nearly all of it is waiting.
 
-### Step 1: Get your game folder ready
+### Step 1: Download the port
+
+Go to [**Releases**](https://github.com/hopegoblin-cr/GowCollectionNx2/releases), download `GowCollectionNx2-1.4.zip` and extract it.
+
+### Step 2: Get your game folder ready
 
 Make a folder called `my-game`, with two folders inside:
 
@@ -75,56 +89,24 @@ my-game/
 
 The names have to match exactly, including capital letters.
 
-### Step 2: Install Docker
+### Step 3: Install Docker
 
-Docker downloads and runs all the building tools for you, so there is nothing else to set up.
+Docker downloads and runs the converting tools for you, so there is nothing else to set up.
 
-**On Windows**
+- **Windows:** install [Docker Desktop](https://www.docker.com/products/docker-desktop/), restart if it asks, and open it. Leave it open.
+- **Linux:** install [Docker Engine](https://docs.docker.com/engine/install/).
 
-1. Open PowerShell as administrator, run `wsl --install`, and restart the PC.
-2. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.
-3. In Docker Desktop, go to **Settings → Resources → WSL integration** and turn on **Ubuntu**.
-4. Open **Ubuntu** from the Start menu. Type the commands in the next steps there.
+### Step 4: Make your game files
 
-**On Linux**, install [Docker Engine](https://docs.docker.com/engine/install/) and use your usual terminal.
+- **Windows:** drag your `my-game` folder onto **`make-game-files.bat`**.
+- **Linux:** run `./make-game-files.sh /path/to/my-game`
 
-### Step 3: Download this project
+It prepares its tools first, which only happens once. Then it checks that your game is the right version and stops
+straight away if it isn't. If it gets interrupted, do the same again: it keeps the steps it had finished.
 
-```
-cd ~
-git clone https://github.com/hopegoblin-cr/GowCollectionNx2.git
-cd GowCollectionNx2
-```
+### Step 5: Copy it to the SD card
 
-### Step 4: Check your game (a few seconds)
-
-This tells you if you have the right version before you spend time building. Change the path to where your folder is. On
-Windows, `C:\Users\you\my-game` is written `/mnt/c/Users/you/my-game`.
-
-```
-(cd "/mnt/c/Users/you/my-game/elf" && sha256sum -c ~/GowCollectionNx2/tools/elf.sha256)
-```
-
-You want to see four lines ending in **OK**. If any says **FAILED**, that copy is a different version and can't be used.
-
-### Step 5: Build it
-
-```
-./build.sh "/mnt/c/Users/you/my-game"
-```
-
-Now go and do something nice. When it says `Copy what is in dist/ to the root of the SD card`, it's done. If it gets
-interrupted, run the same command again: it keeps the steps it had already finished.
-
-### Step 6: Copy it to the SD card
-
-Open the `dist` folder. On Windows, this command opens it for you:
-
-```
-explorer.exe dist
-```
-
-Copy **everything inside it** to the root of the SD card. If Windows asks about merging or replacing, say yes. The card should look like this:
+Copy **everything inside the `dist` folder** to the root of the SD card. If Windows asks about merging or replacing, say yes. The card should look like this:
 
 ```
 SD card/
@@ -132,9 +114,12 @@ SD card/
     ├── GodOfWar1.nro
     ├── GodOfWar2.nro
     └── gow-nx-sw2/
+        ├── game/PCSA00126/         your game
+        ├── gow1/                   game.bin, shaders.pak...
+        └── gow2/
 ```
 
-### Step 7: Play
+### Step 6: Play
 
 1. Put the SD card back in the console and start kaiHEN as usual.
 2. **Hold R while you start an installed game**, until the Homebrew Menu opens.
@@ -143,35 +128,47 @@ SD card/
 
 Don't open the Homebrew Menu from the album. It works for small programs, but leaves too little memory for these games.
 
+## Updating
+
+1. Download `GowCollectionNx2-<version>-update.zip` from [Releases](https://github.com/hopegoblin-cr/GowCollectionNx2/releases).
+2. Copy what is inside to the root of the SD card and replace the old files.
+
+That's all, unless the game says **Make your game file again**. In that case, download the full version and repeat steps 4 and 5.
+
+To hear about new versions, turn on **Look for new versions** in the start screen's options. It asks GitHub once at each
+start and only shows a notice. It never downloads or installs anything.
+
 ## Something went wrong?
 
 | What you see | What to do |
 |---|---|
-| `missing: ...` while building | That file isn't where the build expects it. Compare your folder with [Step 1](#step-1-get-your-game-folder-ready). |
+| `missing: ...` | That file isn't where it's expected. Compare your folder with [Step 2](#step-2-get-your-game-folder-ready). |
 | `another version of the game` | Your copy isn't the one in [Which game you need](#which-game-you-need). |
-| `docker: command not found` | On Windows, open Docker Desktop and check the WSL integration in [Step 2](#step-2-install-docker). |
+| Docker Desktop is not running | Open Docker Desktop, wait until it says it is running, and try again. |
 | `permission denied` from Docker on Linux | Add your user to the `docker` group, then sign out and in again. |
-| `is not reachable` | One of the downloads failed. Check your connection and run the command again. |
+| `is not reachable` | One of the downloads failed. Check your connection and try again. |
 | **Not enough memory** on the console | The Homebrew Menu was opened from the album. Hold R while starting an installed game instead. |
-| **Game files missing** on the console | Copy everything inside `dist` again, to the root of the SD card. |
+| **Game files missing** or **The game file is damaged** | Copy everything inside `dist` again, to the root of the SD card. |
+| **Make your game file again** | Your game files were made for another version. Repeat steps 4 and 5 with the new download. |
+| **kaiHEN could not load the game** | Update kaiHEN, restart the console and try again. |
 | The game stutters or closes | Open an issue and attach `log.txt` and `boot.txt` from `switch/gow-nx-sw2/gow1` (or `gow2`) on the SD card. |
 
-Please never attach game files or the built `.nro` files to an issue.
+Please never attach game files to an issue. That includes `game.bin` and `shaders.pak`.
 
 ## Questions
 
-**Can I download the finished `.nro` files?**
-No. They contain the games' own code, converted for the Switch 2, so they can't be shared. Please don't share yours either.
+**What can I share?**
+The port: the two `.nro` files hold nothing of the game. Never share `game.bin`, `shaders.pak` or the `PCSA00126` folder. Those are your copy of the game.
 
-**How do I update?**
-Run `git pull` in the project folder, build again, and copy `dist` to the SD card again.
+**Why can't the Switch make the game files by itself?**
+Converting the games means compiling some 30 MB of code and thousands of shaders, with tools that need a PC. It only has to be done once.
 
 **Where are my saved games?**
 In `switch/gow-nx-sw2/gow1/data` and `gow2/data` on the SD card. Updating doesn't touch them, but a backup never hurts.
 
 **Is it safe for my console?**
-Every build is checked and stops if it finds anything able to touch the console's internal storage. The games write only inside
-`switch/gow-nx-sw2` on the SD card. As with all homebrew, you use it at your own risk.
+Every version is checked before it is released, and the check fails if it finds anything able to write to the console's internal
+storage. The games write only inside `switch/gow-nx-sw2` on the SD card. As with all homebrew, you use it at your own risk.
 
 **Can I donate?**
 Thank you, but there's no need. Each time you open a game, it suggests a kind thing to do instead. There are thirty of them.
@@ -179,7 +176,7 @@ Thank you, but there's no need. Each time you open a game, it suggests a kind th
 ## For the curious
 
 - [How it works](docs/HOW-IT-WORKS.md): from the Vita's code and shaders to the Switch 2.
-- [Building in detail](docs/BUILDING.md): each step on its own, and how to change the start screen.
+- [Building it yourself](docs/BUILDING.md): the port from source, each step on its own, and how to change the start screen.
 - [What changed in each version](CHANGELOG.md)
 
 ## Thanks

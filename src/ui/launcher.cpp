@@ -84,10 +84,20 @@ const std::vector<Option> &options() {
          {"A small bar over each enemy. The original game has none.", "Una barra pequeña sobre cada enemigo. El juego original no la tiene.", "Une petite barre au-dessus de chaque ennemi. Le jeu d'origine n'en a pas."}, 0, {off, on}},
         {"auto_qte", {"Automatic finishers", "Remates automáticos", "Coups de grâce automatiques"},
          {"The button sequences of the finishing moves press themselves.", "Las secuencias de botones de los remates se hacen solas.", "Les séquences de touches des coups de grâce se font toutes seules."}, 0, {off, on}},
+        {"update_check", {"Look for new versions", "Buscar versiones nuevas", "Chercher les mises à jour"},
+         {"Asks GitHub at each start if there is a newer version of this port. It only tells you: nothing is downloaded.",
+          "Pregunta a GitHub en cada inicio si hay una versión más nueva de este port. Solo te avisa: no descarga nada.",
+          "Demande à GitHub à chaque démarrage s'il existe une version plus récente. Il prévient seulement : rien n'est téléchargé."}, 0, {off, on}},
         {"fps_counter", {"FPS counter", "Contador de FPS", "Compteur de FPS"},
          {"Shows the frame rate in a corner of the game.", "Muestra los cuadros por segundo en una esquina del juego.", "Affiche les images par seconde dans un coin du jeu."}, 0, {off, on}},
     };
     return o;
+}
+int g_news = 0;
+std::string g_new, g_what[3];
+void news_now() { // the check is the player's choice; its answer appears when it comes
+    if (ini_get("update_check", "0") != "1") { g_news = 0; return; }
+    g_h->look(), g_news = g_h->news(g_new, g_what);
 }
 int option_at(const Option &o) {
     std::string v = ini_get(o.key, "");
@@ -161,6 +171,15 @@ void paint_main() {
     if (g_s.game == 2) p.metal(Title, 108, end + 34, 256, g_t->metal_top, g_t->metal_bottom, "II");
     p.diamond(L, 306, 7, g_t->accent_edge), p.rect(L + 14, 306, 610, 1, g_t->line, 230);
     p.text(Body, 31, L, 354, kSoft, tr("The HD Collection, running natively on Nintendo Switch 2", "La HD Collection, nativa en Nintendo Switch 2", "La HD Collection, native sur Nintendo Switch 2"));
+    if (g_news == 3) {
+        constexpr int nw = 640, nx = W - L - nw;
+        const std::string t = std::string(tr("Version ", "Versión ", "Version ")) + g_new + tr(" is available", " disponible", " disponible"), &w = g_what[g_lang].empty() ? g_what[0] : g_what[g_lang];
+        int n = 0;
+        if (!w.empty()) { Page *m = new Page; n = m->wrap(Body, 27, 0, 0, nw - 80, 36, kText, w) / 36; delete m; }
+        p.card(nx, 96, nw, 88 + n * 36 + (n ? 8 : 0), g_t->line);
+        p.text(Head, 28, nx + 40, 96 + 54, g_t->light, t);
+        if (n) p.wrap(Body, 27, nx + 40, 96 + 96, nw - 80, 36, kText, w);
+    }
     const char *const name[kMain] = {tr("Play", "Jugar", "Jouer"), tr("Options", "Opciones", "Options"), tr("Controls", "Controles", "Commandes"),
                                      tr("Credits", "Créditos", "Crédits"), tr("Exit", "Salir", "Quitter")};
     for (int i = 0; i < kMain; i++) {
@@ -182,7 +201,7 @@ void paint_options() {
     Page &p = *g_page;
     int y = heading(tr("Options", "Opciones", "Options"));
     const auto &o = options();
-    for (int i = 0; i <= (int)o.size(); i++, y += 72) {
+    for (int i = 0; i <= (int)o.size(); i++, y += 64) {
         const bool sel = i == g_opt;
         if (sel) slab_at(L - 32, y, 1060);
         if (i == (int)o.size()) {
@@ -200,7 +219,10 @@ void paint_options() {
         }
     }
     y = H - 196;
-    p.wrap(Body, 29, L, y, 1000, 38, kSoft, g_opt < (int)o.size() ? o[g_opt].help[g_lang]
+    p.wrap(Body, 29, L, y, 1000, 38, kSoft, g_opt < (int)o.size() ? (std::strcmp(o[g_opt].key, "update_check") || !g_news ? std::string(o[g_opt].help[g_lang])
+            : g_news == 1 ? tr("Looking...", "Buscando...", "Recherche...") : g_news == 2 ? tr("You have the newest version.", "Tienes la versión más nueva.", "Tu as la version la plus récente.")
+            : g_news == 3 ? std::string(tr("There is a newer version: ", "Hay una versión más nueva: ", "Il existe une version plus récente : ")) + g_new
+            : tr("GitHub did not answer. It will try again at the next start.", "GitHub no respondió. Lo intentará de nuevo en el próximo inicio.", "GitHub n'a pas répondu. Nouvel essai au prochain démarrage."))
         : tr("Everything on this page as it came. Saved games are not touched.", "Todo en esta página como vino. Las partidas guardadas no se tocan.", "Toute cette page comme à l'origine. Les parties enregistrées ne changent pas."));
     footer({{"<>", tr("Change", "Cambiar", "Modifier")}, {"B", tr("Back", "Volver", "Retour")}});
 }
@@ -262,6 +284,7 @@ void go(int page) { g_at = page, g_page_a = 0.15f, g_slab_y = -1, paint(); }
 }
 
 int language() { return g_lang; }
+void set(const char *key, const char *value) { ini_set(key, value), ini_write(); }
 bool open(Host &h, const Setup &s) {
     g_h = &h, g_s = s, g_t = &kTheme[s.game == 2];
     if (!init()) return false;
@@ -277,8 +300,9 @@ bool open(Host &h, const Setup &s) {
 bool run() {
     g_deed = deed_next(-1);
     g_pick = 0;
-    go(Main);
+    news_now(), go(Main);
     while (g_h->alive()) {
+        if (const int was = g_news; news_now(), g_news != was) paint();
         const uint32_t b = g_h->pressed();
         if (g_at == Main) {
             if (b & Plus) return false;

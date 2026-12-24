@@ -1,5 +1,11 @@
 # Changes
 
+## 1.4
+- The port and the game are now separate files. The port holds nothing of the game; each player makes `game.bin` and `shaders.pak` once, from their own copy.
+- `make-game-files`: drag your game folder onto it, and it makes everything the SD card needs.
+- The options can look for new versions at each start. It is off until you turn it on.
+- Clear messages when a game file is missing, damaged or made for another version.
+
 ## 1.3
 - A start screen for each game: play, options, controls, credits, in English, Spanish and French, and a loading page that shows the shaders being prepared.
 - Thirty things to consider instead of donating, a different one at each start.

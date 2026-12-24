@@ -1,7 +1,7 @@
 #!/bin/bash
 # clean_check.sh: is there anything of the game, a key or a built program in what would be published? Run it before every push.
 cd "$(dirname "$0")/.."; bad=0
-if git rev-parse --git-dir > /dev/null 2>&1; then list() { git ls-files -co --exclude-standard; }; else list() { find . -type f -not -path './work/*' -not -path './dist/*' -not -path './game/*' | sed 's|^\./||'; }; fi
+if git rev-parse --git-dir > /dev/null 2>&1; then list() { git ls-files -co --exclude-standard; }; else list() { find . -type f -not -path './work/*' -not -path './dist*/*' -not -path './port/*' -not -path './game/*' | sed 's|^\./||'; }; fi
 flag() { echo "NOT CLEAN: $1: $2"; bad=1; }
 while IFS= read -r f; do
     case $f in

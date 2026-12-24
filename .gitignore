@@ -1,7 +1,9 @@
 # what the build makes, all of it from your own copy of the game
 /work/
 /dist/
+/dist-release/
 /game/
+/port/
 # never in this repository, whatever the folder
 *.pkg
 *.psarc

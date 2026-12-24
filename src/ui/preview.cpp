@@ -3,6 +3,7 @@
 #include "ui.h"
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -36,6 +37,9 @@ struct Script : Host {
     uint32_t pressed() override { uint32_t b = 0; for (auto &e : s) if (e.frame == n) b |= e.button; return b; }
     bool alive() override { return n < 3000; }
     uint64_t now_ns() override { return t; }
+    int asked = 0;
+    void look() override { if (!asked) asked = n; }
+    int news(std::string &v, std::string *w) override { if (!asked) return 0; if (n < asked + 60) return 1; v = "1.5", w[0] = "Faster loading, and the camera can be turned round.", w[1] = "Cargas más rápidas, y la cámara se puede invertir."; return 3; }
 };
 int main(int argc, char **a) {
     if (argc < 4) return 1;
@@ -44,8 +48,9 @@ int main(int argc, char **a) {
     h.s = {{100, 0, "main"}, {216, 0, "main_b"}, {300, Down, nullptr}, {301, A, nullptr}, {360, 0, "options"}, {361, Down, nullptr}, {362, Right, nullptr}, {363, Down, nullptr}, {364, Down, nullptr}, {365, Right, nullptr},
            {400, 0, "options2"}, {401, B, nullptr}, {402, Down, nullptr}, {403, A, nullptr}, {450, 0, "controls"}, {451, B, nullptr}, {452, Down, nullptr}, {453, A, nullptr}, {500, 0, "credits"}, {501, B, nullptr},
            {502, Y, nullptr}, {560, 0, "main2"}, {561, Down, nullptr}, {562, Down, nullptr}, {600, A, nullptr}, {660, 0, "loading"}, {720, 0, "problem"}, {730, Plus, nullptr}};
+    if (std::getenv("NEWS")) h.s = {{10, Down, nullptr}, {11, A, nullptr}, {12, Up, nullptr}, {13, Up, nullptr}, {14, Up, nullptr}, {15, Right, nullptr}, {60, 0, "news_wait"}, {90, 0, "news_options"}, {91, B, nullptr}, {150, 0, "news_main"}, {160, Up, nullptr}, {161, A, nullptr}, {730, Plus, nullptr}};
     Setup s;
-    s.game = a[1][0] - '0', s.console_language = a[2][0] - '0', s.version = "1.3  \xC2\xB7  Hope Goblin", s.options = g_dir + "/options.ini", s.seen = g_dir + "/seen.txt";
+    s.game = a[1][0] - '0', s.console_language = a[2][0] - '0', s.version = "1.4  \xC2\xB7  Hope Goblin", s.options = g_dir + "/options.ini", s.seen = g_dir + "/seen.txt";
     remove(s.options.c_str());
     auto t0 = std::chrono::steady_clock::now();
     if (!open(h, s)) return 2;

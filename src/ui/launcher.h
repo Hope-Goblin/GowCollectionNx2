@@ -11,6 +11,9 @@ struct Host { // what launcher.cpp needs from the outside
     virtual uint32_t pressed() = 0;           // Buttons that went down since the last call (held directions repeat)
     virtual bool alive() = 0;                 // false: the console wants the program to end
     virtual uint64_t now_ns() = 0;
+    // the version check, which is off until the player turns it on (nx_update.h)
+    virtual void look() {}                    // starts it, once
+    virtual int news(std::string &, std::string *) { return 0; } // 0 nothing yet, 1 looking, 2 up to date, 3 a newer one (its version; en, es, fr), 4 no answer
     virtual ~Host() = default;
 };
 struct Setup {
@@ -21,6 +24,7 @@ struct Setup {
     std::string version;
 };
 bool open(Host &h, const Setup &s);
+void set(const char *key, const char *value); // an option, after open()
 int language();                             // 0 English, 1 Spanish, 2 French, after the options
 bool run();                                 // true: play; false: leave
 void loading(float share, const char *what); // one picture of the loading page; what: "code", "shaders", "start"

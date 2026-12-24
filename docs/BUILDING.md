@@ -1,6 +1,6 @@
 # Building
 
-New here? The [tutorial in the README](../README.md#tutorial) goes step by step. This page is the detail behind it.
+To play, follow the [tutorial in the README](../README.md#tutorial): the port comes ready made. This page is for building all of it from source.
 
 ## What you need
 
@@ -35,9 +35,17 @@ your-game/
 | `game` | nothing: checks your copy | seconds |
 | `recompile` | the game's code as C | a minute |
 | `shaders` | `shaders.pak`, the game's shaders for the Switch 2 | 5 minutes |
+| `gamefile` | `game1.bin`, `game2.bin`: the game's code compiled, which the port loads | 25 minutes |
 | `menu` | the port's lines in the game's Options menu, the Switch's button pictures | a minute |
-| `console` | `GodOfWar1.nro`, `GodOfWar2.nro`, after the safety checks | 25 minutes |
+| `console` | `GodOfWar1.nro`, `GodOfWar2.nro`, after the safety checks | 5 minutes |
 | `package` | `dist/`, ready for the SD card | a minute |
+
+`make-game-files` runs every step but `console`, in a smaller container. `release` is not run unless you name it: it makes the
+two files for the Releases page in `dist-release/`, after comparing the programs with the game.
+
+When a change breaks the agreement between the port and the game files (`src/game_file.h`, `arc_abi.h`, `arc_host.h` or what
+`recomp/` makes), raise `GF_ABI` in `src/game_file.h`: players are then told to make theirs again. `latest.txt` is what the
+version check reads; change it when the release is public.
 
 The container itself takes about an hour to make, once. Everything lands in `work/` and `dist/`, both ignored by git; running
 it again only makes what changed. `NO_GAME=1` leaves the game's own files out of `dist/`.
@@ -52,5 +60,6 @@ rules: something a person can really do, and nothing that takes a side in politi
 
 ## Before publishing anything
 
-`tools/clean_check.sh` fails if a game file, a key or a built program would be in the repository. Never publish `work/` or
-`dist/`, nor an NRO: they contain the game.
+`tools/clean_check.sh` fails if a game file, a key or a built program would be in the repository. The two `.nro` files hold nothing of
+the game, and `release` checks it. Never publish `work/`, `dist/`, `game.bin` or `shaders.pak`: they are your copy of the game.
+The `.nro` files do hold luisxl15's vitaRT; see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

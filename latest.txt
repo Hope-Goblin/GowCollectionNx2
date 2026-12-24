@@ -1,0 +1,4 @@
+1.4
+en=Downloadable port: make your game files once, then updates are quick.
+es=Port descargable: crea tus archivos del juego una vez y actualizar es rápido.
+fr=Portage téléchargeable : crée tes fichiers du jeu une fois, les mises à jour sont rapides.

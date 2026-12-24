@@ -9,4 +9,4 @@ Switch 2 port by Hope Goblin
 Options are on the start screen, and more of them in the game: pause, then Options.
 Saved games are in switch/gow-nx-sw2/gow1/data and gow2/data. Updating never touches them.
 
-This folder contains your copy of the game. Do not share it.
+The folder gow-nx-sw2 holds your copy of the game. Do not share it.

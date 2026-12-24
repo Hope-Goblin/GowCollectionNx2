@@ -3,6 +3,7 @@
 #include "../nx.h"
 #include "launcher_nx.h"
 #include "launcher.h"
+#include "../nx_update.h"
 #include <switch.h>
 #include <atomic>
 #include <cstdio>
@@ -34,6 +35,13 @@ struct Console : launcher::Host {
     void end() override { framebufferEnd(&fb); }
     uint64_t now_ns() override { return armTicksToNs(armGetSystemTick()); }
     bool alive() override { return appletMainLoop(); }
+    std::string version, dir;
+    void look() override { update::start(dir, version.c_str()); }
+    int news(std::string &v, std::string *what) override {
+        const update::State s = update::state();
+        if (s == update::Newer) { v = update::news().version; for (int i = 0; i < 3; i++) what[i] = update::news().what[i]; }
+        return (int)s;
+    }
     uint32_t pressed() override {
         padUpdate(&pad);
         auto to = [](u64 b) {
@@ -82,6 +90,8 @@ int screen_open(const std::string &dir, const std::string &options, int game, co
         g_con.shut(), launcher::close(), unmark();
         return -1;
     }
+    g_con.version = std::string(version, std::strcspn(version, " ")), g_con.dir = dir;
+    if (update::stopped_last_time(dir)) boot_mark("version check turned off: the last one did not come back"), launcher::set("update_check", "0");
     boot_mark("start screen");
     return launcher::language();
 }
