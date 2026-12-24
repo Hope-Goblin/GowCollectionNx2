@@ -1,0 +1,12 @@
+GOD OF WAR I and II for Nintendo Switch 2
+Switch 2 port by HopeGobling
+
+1. Copy the "switch" folder to the root of the SD card. If Windows asks, choose Merge and Replace.
+2. On the console, hold R while starting an installed game. The Homebrew Menu opens.
+   (Not from the album: there is not enough memory there.)
+3. Choose God of War I or God of War II.
+
+Options are on the start screen, and more of them in the game: pause, then Options.
+Saved games are in switch/gow-nx-sw2/gow1/data and gow2/data. Updating never touches them.
+
+This folder contains your copy of the game. Do not share it.

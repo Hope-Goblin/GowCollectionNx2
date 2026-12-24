@@ -1,0 +1,28 @@
+# what the build makes, all of it from your own copy of the game
+/work/
+/dist/
+/game/
+# never in this repository, whatever the folder
+*.pkg
+*.psarc
+*.self
+*.elf
+*.suprx
+*.skprx
+*.sprx
+*.bk2
+*.wad*
+*.rif
+work.bin
+*.gxp
+*.dksh
+*.spv
+*.pak
+*.vtpatch
+*.nro
+*.nso
+*.nsp
+*.log
+__pycache__/
+*.pyc
+*.o

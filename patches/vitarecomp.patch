@@ -1,0 +1,136 @@
+diff --git a/tools/armrecomp/emit.c b/tools/armrecomp/emit.c
+index 37e0be9..f8a47da 100644
+--- a/tools/armrecomp/emit.c
++++ b/tools/armrecomp/emit.c
+@@ -1,4 +1,4 @@
+-﻿/* emit.c — ARM to C.
++/* emit.c — ARM to C.
+  *
+  * The output is meant to be read. Every instruction carries its address and
+  * disassembly as a comment above the C it became, because the first thing
+@@ -440,6 +440,21 @@ static void operand2(char *dst, size_t cap, const arm_insn *in) {
+              src_name(in, in->rm), in->shift_amt);
+ }
+ 
++/* The carry a flag-setting logical or move instruction leaves: the last bit its shift pushed out, or bit 31 of a
++ * rotated immediate. Written before the result, which may be the register shifted. */
++static const char *CO[4] = { "LSL", "LSR", "ASR", "ROR" };
++static void carry_out(FILE *f, const arm_insn *in) {
++    if (in->has_imm) {
++        int rot = 0;
++        if (in->mode == ARM_T32) { if (in->width == 4) rot = ((in->raw >> 26) & 1) || ((in->raw >> 14) & 1); }
++        else rot = ((in->raw >> 8) & 0xF) != 0;
++        if (rot) fprintf(f, "    flag_c = %u;\n", (in->imm >> 31) & 1);
++        return;
++    }
++    if (in->rm == ARM_NO_REG || in->rm == 15 || in->shift_amt == 0) return;
++    fprintf(f, "    flag_c = ARC_SHIFT_CO_%s(%s, %u, flag_c);\n", CO[in->shift_type & 3], src_name(in, in->rm), in->shift_amt);
++}
++
+ /* The base-register update of a write-back form, emitted AFTER the access.
+  * Pre-indexed ([rn, #imm]!) and post-indexed ([rn], #imm) differ only in
+  * which address the access itself used; the register ends up the same. */
+@@ -671,6 +686,7 @@ static int emit_insn(const vm_image *img, const vm_module *mod, const nid_db *db
+                 break;
+             }
+             operand2(o2, sizeof(o2), in);
++            if (in->sets_flags) carry_out(f, in);
+             fprintf(f, "    %s = %s;\n", reg_name(in->rd), o2);
+             if (in->sets_flags) fprintf(f, "    vita_flags_nz(%s);\n", reg_name(in->rd));
+             break;
+@@ -701,7 +717,11 @@ static int emit_insn(const vm_image *img, const vm_module *mod, const nid_db *db
+ 
+         case OP_MVN:
+             operand2(o2, sizeof(o2), in);
+-            fprintf(f, "    %s = ~(%s);\n", reg_name(in->rd), o2);
++            if (in->sets_flags) carry_out(f, in);
++            if (in->rn != ARM_NO_REG && in->width == 4 && in->mode == ARM_T32) /* ORN */
++                fprintf(f, "    %s = %s | ~(%s);\n", reg_name(in->rd), rn_s, o2);
++            else
++                fprintf(f, "    %s = ~(%s);\n", reg_name(in->rd), o2);
+             if (in->sets_flags) fprintf(f, "    vita_flags_nz(%s);\n", reg_name(in->rd));
+             break;
+ 
+@@ -735,7 +755,7 @@ static int emit_insn(const vm_image *img, const vm_module *mod, const nid_db *db
+             } else {
+                 fprintf(f, "      %s = _a - _b - (1u - _c);\n", reg_name(in->rd));
+                 if (in->sets_flags)
+-                    fprintf(f, "      vita_flags_sub(_a, _b + (1u - _c), %s);\n", reg_name(in->rd));
++                    fprintf(f, "      vita_flags_adc(_a, ~_b, _c, %s);\n", reg_name(in->rd));
+             }
+             fprintf(f, "    }\n");
+             break;
+@@ -757,6 +777,7 @@ static int emit_insn(const vm_image *img, const vm_module *mod, const nid_db *db
+         case OP_AND: case OP_ORR: case OP_EOR: case OP_BIC: {
+             operand2(o2, sizeof(o2), in);
+             const char *rn = rn_s;
++            if (in->sets_flags) carry_out(f, in);
+             const char *ops = in->op == OP_AND ? "&" : in->op == OP_ORR ? "|" : "^";
+             if (in->op == OP_BIC)
+                 fprintf(f, "    %s = %s & ~(%s);\n", reg_name(in->rd), rn, o2);
+@@ -771,6 +792,11 @@ static int emit_insn(const vm_image *img, const vm_module *mod, const nid_db *db
+             int which = in->op == OP_LSL ? 0 : in->op == OP_LSR ? 1
+                       : in->op == OP_ASR ? 2 : 3;
+             const char *src = src_name(in, in->rm == ARM_NO_REG ? in->rd : in->rm);
++            if (in->sets_flags) {
++                if (in->has_imm) { if (in->imm) fprintf(f, "    flag_c = ARC_SHIFT_CO_%s(%s, %u, flag_c);\n", CO[which], src, in->imm); }
++                else fprintf(f, "    flag_c = ARC_SHIFT_CO_%s(%s, %s, flag_c);\n", CO[which],
++                             reg_name(in->rn != ARM_NO_REG ? in->rn : in->rd), src_name(in, in->rm));
++            }
+             if (in->has_imm)
+                 fprintf(f, "    %s = %s(%s, %u);\n", reg_name(in->rd),
+                         fn2[which], src, in->imm);
+@@ -1162,13 +1188,12 @@ static int emit_insn(const vm_image *img, const vm_module *mod, const nid_db *db
+              * thread, and the property holds as long as no switch happens
+              * between an LDREX and its STREX, which no switch point does. */
+             if (in->op == OP_LDREX) {
+-                fprintf(f, "    %s = vita_read%u(%s + %u);\n",
+-                        reg_name(in->rt), in->mem_size, reg_name(in->rn), in->imm);
++                fprintf(f, "    %s = arc_ldrex(C, %s + %u, %u);\n",
++                        reg_name(in->rt), reg_name(in->rn), in->imm, in->mem_size / 8);
+             } else {
+                 if (in->rd == ARM_NO_REG || in->rd == 15) { ok = 0; break; }
+-                fprintf(f, "    vita_write%u(%s + %u, (uint%u_t)%s);\n",
+-                        in->mem_size, reg_name(in->rn), in->imm, in->mem_size, reg_name(in->rt));
+-                fprintf(f, "    %s = 0;\n", reg_name(in->rd));
++                fprintf(f, "    %s = arc_strex(C, %s + %u, %s, %u);\n",
++                        reg_name(in->rd), reg_name(in->rn), in->imm, reg_name(in->rt), in->mem_size / 8);
+             }
+             break;
+         }
+@@ -1230,8 +1255,9 @@ static int emit_insn(const vm_image *img, const vm_module *mod, const nid_db *db
+ 
+         case OP_TST:
+             operand2(o2, sizeof(o2), in);
+-            fprintf(f, "    vita_flags_nz(%s & %s);\n",
+-                    rn_s, o2);
++            carry_out(f, in);
++            fprintf(f, "    vita_flags_nz(%s %c %s);\n", rn_s,
++                    in->mode == ARM_T32 && in->width == 4 && ((in->raw >> 21) & 0xF) == 4 ? '^' : '&', o2);
+             break;
+ 
+         case OP_ADR:
+@@ -1298,8 +1324,9 @@ static int emit_insn(const vm_image *img, const vm_module *mod, const nid_db *db
+             if (!address(base, sizeof(base), in)) { ok = 0; trap(f, in, "ldrd/strd addr"); break; }
+ 
+             if (in->op == OP_LDRD) {
+-                fprintf(f, "    %s = vita_read32(%s);\n", reg_name(in->rt), base);
+-                fprintf(f, "    %s = vita_read32((%s) + 4);\n", reg_name(in->rt2), base);
++                /* both words before either register: the first is often the base */
++                fprintf(f, "    { uint32_t _p = %s, _l = vita_read32(_p), _h = vita_read32(_p + 4); %s = _l; %s = _h; }\n",
++                        base, reg_name(in->rt), reg_name(in->rt2));
+             } else {
+                 fprintf(f, "    vita_write32(%s, %s);\n", base, reg_name(in->rt));
+                 fprintf(f, "    vita_write32((%s) + 4, %s);\n", base, reg_name(in->rt2));
+@@ -1672,7 +1699,10 @@ static int emit_insn(const vm_image *img, const vm_module *mod, const nid_db *db
+             break;
+ 
+         case OP_VMRS:
+-            fprintf(f, "    vfp_mrs_apsr();\n");
++            if (((in->raw >> 12) & 0xF) != 15)
++                fprintf(f, "    %s = (C->fpscr & 0x0FFFFFFFu) | (fpscr_n << 31) | (fpscr_z << 30) | (fpscr_c << 29) | (fpscr_v << 28);\n", reg_name((in->raw >> 12) & 0xF));
++            else
++                fprintf(f, "    vfp_mrs_apsr();\n");
+             break;
+ 
+         case OP_VMOV_TO_V:

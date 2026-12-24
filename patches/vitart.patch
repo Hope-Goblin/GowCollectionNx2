@@ -1,0 +1,2099 @@
+diff --git a/games/gow/game_options.cpp b/games/gow/game_options.cpp
+index 5bfbee6..5c1ccb3 100644
+--- a/games/gow/game_options.cpp
++++ b/games/gow/game_options.cpp
+@@ -77,7 +77,11 @@ constexpr OptProfile kOptGow2{0x812cb1b8, 0x8122e050, 0x3e0, 0x811f5510, 0x8121e
+ const OptProfile *opt_profile();
+ struct Options {
+     bool tex = true, audio = true, counter = false, borderless = false;
++#ifdef __SWITCH__
++    uint32_t fps = 2; // Switch 2: 60 FPS
++#else
+     uint32_t fps = 1; // 1 = 30, 2 = 60, 3 = máximo (taxa do monitor, sem acelerar o jogo)
++#endif
+     bool vsync = true; // desligado: sem limite de quadros e sem esperar o vblank
+ #ifdef __ANDROID__
+     uint32_t scale = 1; // celular: a resolução do Vita (1x) até o jogador mudar no menu
+@@ -86,7 +90,11 @@ struct Options {
+ #endif
+     bool auto_qte = false; // QTE automático (game_qte_auto)
+     bool inf_health = false, inf_magic = false, inf_rage = false; // cheats (cheats_tick)
++#ifdef __SWITCH__
++    bool hp_bars = false; // as in the original game
++#else
+     bool hp_bars = true; // barras de vida dos inimigos (enemy_hp.cpp)
++#endif
+     uint32_t aspecto = 1; // proporção da tela: 1 Auto (a do monitor), 2 16:9, 3 16:10, 4 21:9, 5 32:9, 6 4:3 (+ celular, 7..11)
+ };
+ // proporção de cada escolha (1 = Auto, pela tela); nomes do ini na mesma ordem. 1..6 são as do menu do jogo (o mod do
+diff --git a/games/gow/kbm_icons.cpp b/games/gow/kbm_icons.cpp
+index 484c527..d1d9ef0 100644
+--- a/games/gow/kbm_icons.cpp
++++ b/games/gow/kbm_icons.cpp
+@@ -164,7 +164,7 @@ void worker() {
+ // liga a thread logo no começo do jogo
+ void kbm_icons_start() {
+     static std::once_flag once;
+-    std::call_once(once, [] { std::thread(worker).detach(); });
++    std::call_once(once, [] { vt::spawn_detached(worker); });
+ }
+ 
+ } // namespace vt
+diff --git a/runtime/arm/arc_abi.h b/runtime/arm/arc_abi.h
+index b7cfc36..9e3a41a 100644
+--- a/runtime/arm/arc_abi.h
++++ b/runtime/arm/arc_abi.h
+@@ -19,6 +19,8 @@ typedef struct arc_ctx {
+    * esse valor, o que interopera com outras threads (nativas ou no JIT do Vita3K) que fazem o mesmo. */
+   uint32_t excl_valid, excl_addr, excl_size;
+   uint64_t excl_val;
++  /* armrecomp: FPSCR comparison flags and the GE bits (appended, the layout above is unchanged) */
++  uint32_t fpn, fpz, fpc, fpv, ge;
+ } arc_ctx;
+ 
+ typedef void (*arc_func)(arc_ctx *);
+diff --git a/runtime/vitart/core.cpp b/runtime/vitart/core.cpp
+index 40afb96..f6d8523 100644
+--- a/runtime/vitart/core.cpp
++++ b/runtime/vitart/core.cpp
+@@ -9,14 +9,19 @@
+ #include <mmsystem.h>
+ #else
+ #include "plat.h"
++#ifndef __SWITCH__
+ #include <dlfcn.h>
+ #include <signal.h>
+ #include <sys/mman.h>
+ #endif
++#endif
+ #ifdef __ANDROID__
+ #include <android/log.h>
+ #include "android/droid.h"
+ #endif
++#ifdef __SWITCH__
++#include "nx.h"
++#endif
+ 
+ #include <algorithm>
+ #include <chrono>
+@@ -40,6 +45,23 @@ namespace vt {
+ // ======================================================================= log
+ static std::mutex g_log_mutex;
+ static FILE *g_logfile;
++#ifdef __SWITCH__
++// Lines wait in memory; a low-priority thread writes them to the SD card. The game's threads never wait for the card.
++static std::string g_log_buf;
++static std::mutex g_log_file_mutex;
++static void log_drain() {
++    const std::lock_guard<std::mutex> f(g_log_file_mutex);
++    static std::string out;
++    out.clear();
++    {
++        const std::lock_guard<std::mutex> lock(g_log_mutex);
++        out.swap(g_log_buf);
++    }
++    if (out.empty() || !g_logfile) return;
++    fwrite(out.data(), 1, out.size(), g_logfile);
++    fflush(g_logfile);
++}
++#endif
+ 
+ void logf(const char *fmt, ...) {
+     char buf[2048];
+@@ -47,8 +69,15 @@ void logf(const char *fmt, ...) {
+     va_start(ap, fmt);
+     vsnprintf(buf, sizeof buf, fmt, ap);
+     va_end(ap);
++#ifdef __SWITCH__
++    static const uint64_t t0 = vt_now_ns();
++    char at[24];
++    snprintf(at, sizeof at, "%.2f ", (vt_now_ns() - t0) / 1e9);
+     const std::lock_guard<std::mutex> lock(g_log_mutex);
+-#ifdef __ANDROID__
++    if (g_log_buf.size() < (4u << 20)) g_log_buf += at, g_log_buf += buf, g_log_buf += '\n';
++#else
++    const std::lock_guard<std::mutex> lock(g_log_mutex);
++#if defined(__ANDROID__)
+     __android_log_write(ANDROID_LOG_INFO, "vitart", buf);
+ #else
+     fputs(buf, stderr);
+@@ -59,6 +88,16 @@ void logf(const char *fmt, ...) {
+         fputc('\n', g_logfile);
+         fflush(g_logfile);
+     }
++#endif
++}
++
++void log_flush() {
++#ifdef __SWITCH__
++    log_drain();
++#else
++    const std::lock_guard<std::mutex> lock(g_log_mutex);
++    if (g_logfile) fflush(g_logfile);
++#endif
+ }
+ 
+ static std::string g_data; // pasta de dados (--data); declarada aqui porque o ini_flag lê o ini dela
+@@ -114,7 +153,7 @@ static std::map<uint32_t, Region> g_regions; // por início
+ void map_region(uint32_t addr, uint32_t size, const char *what) {
+     const std::lock_guard<std::mutex> lock(g_regions_mutex);
+     g_regions[addr] = Region{ addr, size, what };
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__SWITCH__)
+     // sem tratador que confirme sob demanda: a faixa já nasce gravável (o kernel só entrega a página no
+     // primeiro toque, então não gasta memória)
+     const uint64_t lo = (uint64_t)addr & ~0xFFFull, hi = ((uint64_t)addr + (size ? size : 1) + 0xFFF) & ~0xFFFull;
+@@ -265,6 +304,32 @@ static void mem_init() {
+         fatal("não foi possível reservar 4 GiB de espaço de endereços para o guest");
+     AddVectoredExceptionHandler(1, on_fault);
+ }
++#elif defined(__SWITCH__)
++static void watch_protect(bool) {}
++// one 1 GB block for 0x80000000..0xC0000000; every mapped region counts as touched
++bool query_guest(uint64_t addr, uint64_t &start, uint64_t &end, bool &committed) {
++    const uint64_t pg = addr & ~0xFFFull;
++    if (!g_mem || pg >= (1ull << 32)) return false;
++    const std::lock_guard<std::mutex> lock(g_regions_mutex);
++    auto next = g_regions.lower_bound((uint32_t)std::min<uint64_t>(pg + 0x1000, 0xFFFFFFFFull)), it = next;
++    start = pg, committed = false;
++    if (it != g_regions.begin()) {
++        --it;
++        const uint64_t e = (uint64_t)it->second.start + it->second.size;
++        if (e > pg) {
++            end = (e + 0xFFF) & ~0xFFFull, committed = true;
++            return true;
++        }
++    }
++    end = next == g_regions.end() ? (1ull << 32) : (uint64_t)next->second.start & ~0xFFFull;
++    if (end <= pg) end = pg + 0x1000;
++    return true;
++}
++static void mem_init() {
++    g_mem = nxp::guest_window();
++    if (!g_mem) fatal("no 1 GB block for the game's memory");
++    nxp::boot_mark("game memory ready");
++}
+ #else
+ static void watch_protect(bool on) {
+     mprotect(g_mem + (g_watch_addr & ~0xFFFu), ((g_watch_addr & 0xFFFu) + g_watch_len + 0xFFFu) & ~0xFFFu,
+@@ -408,6 +473,7 @@ struct Binding {
+     uint32_t target = 0;
+     HleFn fn = nullptr;
+     const arc_import_entry *imp = nullptr;
++    arc_func code = nullptr; // exported: the function itself
+     std::atomic<bool> reported{ false };
+ };
+ static std::unordered_map<uint32_t, std::unique_ptr<Binding>> g_bindings;
+@@ -464,11 +530,19 @@ static std::vector<ImportWatch> &import_watch() {
+ void watch_import(ImportWatch w) { import_watch().push_back(w); }
+ 
+ static void host_import(arc_ctx *ctx, uint32_t nid, uint32_t stub) {
+-    for (ImportWatch w : import_watch()) w(ctx, stub);
+-    auto it = g_bindings.find(stub);
+-    if (it == g_bindings.end())
+-        fatal("chamada a stub de import desconhecido 0x%08x (NID 0x%08x)", stub, nid);
+-    Binding &b = *it->second;
++    static const std::vector<ImportWatch> &watches = import_watch();
++    for (ImportWatch w : watches) w(ctx, stub);
++    // thousands of calls a picture: table in front of the map (its nodes stay where they are after the start)
++    static std::atomic<const std::pair<const uint32_t, std::unique_ptr<Binding>> *> quick[4096];
++    auto &qs = quick[(stub >> 3 ^ stub >> 15) & 4095];
++    const auto *node = qs.load(std::memory_order_acquire);
++    if (!node || node->first != stub) {
++        auto it = g_bindings.find(stub);
++        if (it == g_bindings.end())
++            fatal("chamada a stub de import desconhecido 0x%08x (NID 0x%08x)", stub, nid);
++        node = &*it, qs.store(node, std::memory_order_release);
++    }
++    Binding &b = *node->second;
+     switch (b.kind) {
+     case Binding::exported:
+     case Binding::hle: {
+@@ -476,11 +550,10 @@ static void host_import(arc_ctx *ctx, uint32_t nid, uint32_t stub) {
+         uint32_t a[4] = { ctx->r[0], ctx->r[1], ctx->r[2], ctx->r[3] };
+         const uint32_t lr = ctx->r[14];
+         if (b.kind == Binding::exported) {
+-            stats().export_calls++;
+-            call_guest_raw(ctx, b.target);
++            if (b.code) b.code(ctx);
++            else call_guest_raw(ctx, b.target);
+         } else {
+-            stats().hle_calls++;
+-            b.fn(ctx);
++            b.fn(ctx); // (no shared counters here: two busy threads would fight over their cache line)
+         }
+         if (tr)
+             logf("[%s t%d] %s(%08x, %08x, %08x, %08x) = %08x lr=%08x", b.kind == Binding::hle ? "hle" : "exp",
+@@ -552,6 +625,14 @@ static const arc_host_api g_api = { ARC_HOST_ABI, host_import, host_dispatch_mis
+ static void load_module(const std::string &path) {
+     Module m;
+     m.path = path;
++#ifdef __SWITCH__
++    const nxp::StaticModule *sm = nxp::find_module(path.c_str());
++    if (!sm) fatal("module %s is not in this program", path.c_str());
++    auto bind = [&](const arc_host_api *a, uint8_t *g) { return sm->bind(a, g); };
++    auto get_table = sm->get_table;
++    auto get_segs = sm->get_segments;
++    auto get_mod = sm->get_module;
++#else
+ #ifdef _WIN32
+     m.lib = LoadLibraryA(path.c_str());
+     if (!m.lib)
+@@ -575,12 +656,13 @@ static void load_module(const std::string &path) {
+     auto get_table = reinterpret_cast<const arc_func_entry *(*)(unsigned *)>(sym("arc_get_table"));
+     auto get_segs = reinterpret_cast<const arc_segment *(*)(unsigned *)>(sym("arc_get_segments"));
+     auto get_mod = reinterpret_cast<const arc_module_info *(*)()>(sym("arc_get_module"));
++#endif
+     if (bind(&g_api, g_mem) != 0)
+         fatal("%s: ABI incompatível", path.c_str());
+     m.funcs = get_table(&m.nfuncs);
+     m.segs = get_segs(&m.nsegs);
+     m.info = get_mod();
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__SWITCH__)
+     Dl_info di{};
+     if (dladdr(reinterpret_cast<void *>(bind), &di)) m.base = reinterpret_cast<uintptr_t>(di.dli_fbase);
+ #endif
+@@ -608,7 +690,7 @@ static std::string describe_host_pc(const void *pc) {
+         if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                 reinterpret_cast<LPCSTR>(pc), &h) || h != m.lib)
+             continue;
+-#else
++#elif !defined(__SWITCH__)
+         Dl_info di{};
+         if (!dladdr(pc, &di) || reinterpret_cast<uintptr_t>(di.dli_fbase) != m.base)
+             continue;
+@@ -660,6 +742,7 @@ static void link_imports() {
+             if (e != exports.end()) {
+                 b->kind = Binding::exported;
+                 b->target = e->second;
++                b->code = lookup_func(e->second);
+                 n_exp++;
+             } else if (imp.name && hle_table().count(imp.name)) {
+                 b->kind = Binding::hle;
+@@ -860,7 +943,11 @@ int start_thread(Thread *t, uint32_t arglen, uint32_t argp) {
+         t->ctx.r[13] = sp;
+         copy = sp;
+     }
++#ifdef __SWITCH__
++    spawn_detached([t, arglen, copy] { thread_main(t, arglen, copy); }, t->name.c_str());
++#else
+     std::thread(thread_main, t, arglen, copy).detach();
++#endif
+     return 0;
+ }
+ 
+@@ -868,14 +955,19 @@ Thread *spawn_host_thread(const char *name, std::function<void(Thread *)> body)
+     Thread *t = create_thread(name, 0, 0x10000100, 0x10000);
+     if (!t)
+         fatal("sem memória para a thread %s", name);
+-    std::thread([t, body = std::move(body)] {
++#ifdef __SWITCH__
++#define SPAWN(...) spawn_detached(__VA_ARGS__, name)
++#else
++#define SPAWN(...) std::thread(__VA_ARGS__).detach()
++#endif
++    SPAWN([t, body = std::move(body)] {
+         t_current = t;
+         prof_register(t);
+         t->state = 1;
+         t->ctx.r[14] = 0xFFFFFFF1u;
+         body(t);
+         t->state = 2;
+-    }).detach();
++    });
+     return t;
+ }
+ 
+@@ -937,7 +1029,7 @@ const std::string &vt::main_dll_path() { return g_main_dll; }
+         cmd += '"' + a + '"';
+     }
+     logf("vitart: LoadExec -> %s", cmd.c_str());
+-    if (g_logfile) fflush(g_logfile);
++    log_flush();
+     // Sem janela nova: o próximo processo cria a dele invisível no mesmo lugar, mostra depois do primeiro
+     // quadro e avisa por evento; enquanto isso esta janela continua na tela (o som deste processo para).
+     int x, y, w, h;
+@@ -966,7 +1058,7 @@ const std::string &vt::main_dll_path() { return g_main_dll; }
+ #else
+ [[noreturn]] void vt::exec_main_module(const std::string &dll) {
+     logf("vitart: LoadExec -> %s", dll.c_str());
+-    if (g_logfile) fflush(g_logfile);
++    log_flush();
+     audio_silence();
+ #ifdef __ANDROID__
+     // o Android não deixa um processo virar outro: a Activity sobe um processo novo com a outra biblioteca
+@@ -1061,9 +1153,12 @@ int main(int argc, char **argv) {
+     if (!hle_vars.empty())
+         load_hle_vars(hle_vars);
+     link_imports();
++#ifdef __SWITCH__
++    nxp::boot_mark("modules linked");
++#endif
+     if (getenv("VITART_CONFERIR")) { // só confere a montagem (DLLs, variáveis, caminhos) e sai, sem janela
+         logf("vitart: conferido: %zu módulos, app %s, dados %s", g_modules.size(), g_app.c_str(), g_data.c_str());
+-        if (g_logfile) fflush(g_logfile);
++        log_flush();
+         return std::filesystem::exists(g_app + "/exec") && std::filesystem::exists(g_data) ? 0 : 3;
+     }
+     if (const char *w = getenv("VITART_WATCH")) {
+@@ -1083,7 +1178,7 @@ int main(int argc, char **argv) {
+     const uint32_t stack = stack_p ? rd32(stack_p) : 0x40000;
+     logf("vitart: thread principal: prioridade 0x%x, pilha 0x%x, entrada 0x%08x", prio, stack, mi->module_start);
+ 
+-    Thread *main_thread = create_thread("main", mi->module_start, prio, stack);
++    vt::Thread *main_thread = create_thread("main", mi->module_start, prio, stack);
+     if (!main_thread)
+         fatal("não foi possível criar a thread principal");
+ 
+@@ -1093,7 +1188,7 @@ int main(int argc, char **argv) {
+         const arc_module_info *li = g_modules[i].info;
+         if (!li->module_start)
+             continue;
+-        Thread *lt = create_thread((std::string("module_start:") + li->name).c_str(), li->module_start, prio, 0x10000);
++        vt::Thread *lt = create_thread((std::string("module_start:") + li->name).c_str(), li->module_start, prio, 0x10000);
+         if (!lt)
+             fatal("sem memória para a thread de module_start de %s", li->name);
+         start_thread(lt, 0, 0);
+@@ -1102,6 +1197,9 @@ int main(int argc, char **argv) {
+         logf("vitart: module_start de %s terminou com 0x%08x", li->name, (uint32_t)r);
+     }
+ 
++#ifdef __SWITCH__
++    nxp::boot_mark("game thread");
++#endif
+     const auto t0 = std::chrono::steady_clock::now();
+     start_thread(main_thread, 0, 0);
+     int status = 0;
+diff --git a/runtime/vitart/gxm_backend.cpp b/runtime/vitart/gxm_backend.cpp
+index 596726e..ea14e28 100644
+--- a/runtime/vitart/gxm_backend.cpp
++++ b/runtime/vitart/gxm_backend.cpp
+@@ -1,3 +1,4 @@
++#include "spike.h"
+ // aqui é só o porteiro: manda tudo pro Vulkan ou pro DX11 (detalhes em docs/renderizadores.md)
+ #include "gxm_vk.h"
+ #include "trophy_banner.h"
+@@ -11,6 +12,8 @@
+ #include <cstring>
+ #include <string>
+ #ifdef __ANDROID__
++#include <atomic>
++#include <chrono>
+ #include <condition_variable>
+ #include <deque>
+ #include <functional>
+@@ -21,8 +24,15 @@
+ 
+ namespace vt {
+ void logf(const char *fmt, ...); // core.cpp
++#ifdef __SWITCH__
++void spawn_detached(std::function<void()> fn, const char *name);
++#endif
+ }
+ 
++#ifdef __SWITCH__
++#define vkb dk // the renderer of the Switch 2 build (nx/gxm_dk.cpp)
++#endif
++
+ namespace gvk {
+ namespace vkb {
+ #include "gxm_api.inc"
+@@ -48,57 +58,140 @@ const char *backend_name() { return g_backend == Backend::d3d11 ? "Direct3D 11"
+ // na mesma ordem. O jogo fica no máximo um quadro à frente (o present espera o anterior sair). As perguntas que o
+ // HLE faz na hora (é alvo? é profundidade?) respondem por uma sombra mantida aqui. VITART_VK_THREAD=0 desliga.
+ namespace fila {
+-std::mutex m;
++// One ring of calls: the game's Render thread fills slots, the recording thread empties them, in order. A draw's
++// vectors stay in its slot and keep their memory; its data goes to 2 MB blocks that are used again once every draw in
++// them is recorded. No allocation per draw, and the recording thread is only woken when it sleeps and there is a batch.
++struct Bloco {
++    static constexpr size_t N = 2u << 20;
++    std::unique_ptr<uint8_t[]> p{new uint8_t[N + 64]};
++    size_t n = N;
++    std::atomic<uint32_t> em_uso{0};
++};
++struct Vaga {
++    bool desenho = false;
++    Draw d;
++    std::function<void()> f;
++    Bloco *b = nullptr;
++};
++constexpr uint32_t kVagas = 8192;
++Vaga *vagas = nullptr;
++std::atomic<uint32_t> cabeca{0}, cauda{0}; // written by producers (under m_prod) / by the recording thread
++std::atomic<bool> dormindo{false};
++std::mutex m, m_prod;
+ std::condition_variable cv_tem, cv_vazia, cv_present;
+-std::deque<std::function<void()>> q;
+-bool ocupado = false, ligada = false, parar = false, dormindo = false;
++bool ligada = false;
++std::atomic<bool> parar{false};
++std::atomic<uint32_t> esperando{0};
+ uint32_t presents_na_fila = 0;
+ std::thread t;
+ std::mutex m_sombra;
+ std::unordered_set<uint32_t> alvos, profundidades;
++std::vector<Bloco *> blocos; // under m_prod
++Bloco *atual = nullptr;
+ 
++uint8_t *reservar(size_t n, Bloco *&dono) { // under m_prod
++    if (n > Bloco::N) { // larger than a block: its own, freed by the recording thread
++        dono = new Bloco;
++        dono->p.reset(new uint8_t[n + 64]), dono->n = n, dono->em_uso = 0x80000001u;
++        return (uint8_t *)(((uintptr_t)dono->p.get() + 63) & ~(uintptr_t)63);
++    }
++    if (!atual || atual->n + n > Bloco::N) {
++        Bloco *novo = nullptr;
++        for (Bloco *b : blocos)
++            if (b != atual && b->em_uso.load(std::memory_order_acquire) == 0) { novo = b; break; }
++        if (!novo) blocos.push_back(novo = new Bloco);
++        novo->n = 0, atual = novo;
++    }
++    dono = atual, atual->em_uso.fetch_add(1, std::memory_order_relaxed);
++    uint8_t *p = (uint8_t *)(((uintptr_t)atual->p.get() + 63) & ~(uintptr_t)63) + atual->n;
++    atual->n = (atual->n + n + 63) & ~size_t(63);
++    return p;
++}
+ void rodar() {
++    uint32_t at = cauda.load();
+     for (;;) {
+-        std::function<void()> f;
+-        {
+-            std::unique_lock<std::mutex> l(m);
+-            dormindo = true;
+-            cv_tem.wait(l, [] { return parar || !q.empty(); });
+-            dormindo = false;
+-            if (q.empty()) return;
+-            f = std::move(q.front());
+-            q.pop_front();
+-            ocupado = true;
++        if (cabeca.load(std::memory_order_acquire) == at) {
++            if (esperando.load()) {
++                std::lock_guard<std::mutex> l(m);
++                cv_vazia.notify_all();
++            }
++            // the next call is usually microseconds away: look for a moment before sleeping
++            bool tem = false;
++            for (int i = 0; i < 600 && !(tem = cabeca.load(std::memory_order_acquire) != at); i++) {
++#if defined(__aarch64__)
++                asm volatile("isb");
++#else
++                asm volatile("pause");
++#endif
++            }
++            if (!tem) {
++                std::unique_lock<std::mutex> l(m);
++                dormindo.store(true);
++                cv_tem.wait(l, [&] { return parar.load() || cabeca.load() != at; });
++                dormindo.store(false);
++                if (cabeca.load() == at) return;
++            }
+         }
+-        f();
+-        {
+-            std::lock_guard<std::mutex> l(m);
+-            ocupado = false;
+-            if (q.empty()) cv_vazia.notify_all();
++        Vaga &v = vagas[at % kVagas];
++        if (v.desenho) {
++            if (!vkb::draw(v.d)) vt::logf("vitart: drawing failed: %s", vkb::last_error());
++            v.d.keep.clear();
++            if (v.b && v.b->em_uso.fetch_sub(1, std::memory_order_release) == 0x80000001u) delete v.b;
++            v.b = nullptr;
++        } else {
++            v.f();
++            v.f = nullptr;
+         }
++        cauda.store(++at, std::memory_order_release);
++    }
++}
++void acordar() {
++    if (!dormindo.load()) return;
++    std::lock_guard<std::mutex> l(m);
++    cv_tem.notify_one();
++}
++Vaga &proxima() { // under m_prod
++    const uint32_t h = cabeca.load(std::memory_order_relaxed);
++    if (h - cauda.load(std::memory_order_acquire) >= kVagas - 1) {
++        const vt::spike::Timer spent(vt::spike::queue);
++        while (h - cauda.load(std::memory_order_acquire) >= kVagas - 1) acordar(), std::this_thread::sleep_for(std::chrono::microseconds(100));
+     }
++    return vagas[h % kVagas];
+ }
+ void por(std::function<void()> f) {
+-    bool acordar;
+     {
+-        std::lock_guard<std::mutex> l(m);
+-        q.push_back(std::move(f));
+-        acordar = dormindo; // acordar custa uma chamada ao sistema: só se o thread de gravação está parado esperando
++        std::lock_guard<std::mutex> l(m_prod);
++        Vaga &v = proxima();
++        v.desenho = false, v.f = std::move(f);
++        cabeca.fetch_add(1);
+     }
+-    if (acordar) cv_tem.notify_one();
++    acordar();
+ }
+ // espera tudo o que foi pedido ser executado (para as leituras que precisam do estado em dia)
+ void esvaziar() {
+     if (!ligada) return;
+-    std::unique_lock<std::mutex> l(m);
+-    cv_vazia.wait(l, [] { return q.empty() && !ocupado; });
++    const uint32_t alvo = cabeca.load();
++    esperando.fetch_add(1);
++    {
++        std::unique_lock<std::mutex> l(m);
++        cv_tem.notify_one();
++        while ((int32_t)(cauda.load(std::memory_order_acquire) - alvo) < 0) cv_vazia.wait_for(l, std::chrono::milliseconds(1));
++    }
++    esperando.fetch_sub(1);
+ }
+ void iniciar() {
+     const char *e = getenv("VITART_VK_THREAD");
+     if (e && *e == '0') return;
++    vagas = new Vaga[kVagas];
+     ligada = true;
++    
++#ifdef __SWITCH__
++    vt::spawn_detached(rodar, "gpu record");
++#else
+     t = std::thread(rodar);
+-    vt::logf("vitart: gravação do Vulkan num thread próprio (VITART_VK_THREAD=0 desliga)");
++#endif
++
++    vt::logf("vitart: drawing calls are recorded by a thread of their own");
+ }
+ void encerrar() {
+     if (!ligada) return;
+@@ -112,39 +205,44 @@ void encerrar() {
+     ligada = false;
+ }
+ // cópia do que o desenho lê: o HLE reaproveita os buffers e o jogo reescreve os seus depois que a chamada volta
+-struct DesenhoNaFila {
+-    Draw d;
+-    std::vector<uint8_t> dados;
+-};
+-std::shared_ptr<DesenhoNaFila> copiar(const Draw &src) {
+-    auto q = std::make_shared<DesenhoNaFila>();
+-    q->d = src;
+-    Draw &d = q->d;
++void desenhar(const Draw &src) {
++    std::lock_guard<std::mutex> trava(m_prod);
++    Vaga &q = proxima();
++    Draw &d = q.d;
++    {   // the owners move over instead of being counted again (the caller has no more use for them)
++        std::vector<std::shared_ptr<const void>> dela, &k = const_cast<Draw &>(src).keep;
++        dela.swap(k);
++        k.swap(d.keep); // the slot's empty vector goes back with its memory
++        d = src;
++        d.keep.swap(dela);
++    }
+     size_t total = 0;
+     auto soma = [&](size_t n) { total += (n + 15) & ~size_t(15); };
+     const bool cru = !d.raw_attrs.empty();
+-    for (const VertexStream &st : d.raw_streams) soma(st.size);
++    for (const VertexStream &st : d.raw_streams) if (!st.held) soma(st.size);
+     if (!cru && d.attrs) soma((size_t)d.attr_count * d.vertex_count * 16);
+     if (d.index_data) soma((size_t)d.index_count * d.index_size);
+     else if (d.indices) soma((size_t)d.index_count * 4);
+     if (d.vert_uniforms) soma(d.vert_uniforms_size);
+     if (d.frag_uniforms) soma(d.frag_uniforms_size);
+-    q->dados.resize(total);
++    uint8_t *base = reservar(total, q.b);
+     size_t at = 0;
+     auto poe = [&](const void *p, size_t n) -> const uint8_t * {
+-        uint8_t *o = q->dados.data() + at;
++        uint8_t *o = base + at;
+         if (p && n) std::memcpy(o, p, n);
+         at += (n + 15) & ~size_t(15);
+         return o;
+     };
+     for (VertexStream &st : d.raw_streams)
+-        if (st.data) st.data = poe(st.data, st.size);
++        if (st.data && !st.held) st.data = poe(st.data, st.size);
+     if (!cru && d.attrs) d.attrs = reinterpret_cast<const float *>(poe(d.attrs, (size_t)d.attr_count * d.vertex_count * 16));
+     if (d.index_data) d.index_data = poe(d.index_data, (size_t)d.index_count * d.index_size);
+     else if (d.indices) d.indices = reinterpret_cast<const uint32_t *>(poe(d.indices, (size_t)d.index_count * 4));
+     if (d.vert_uniforms) d.vert_uniforms = poe(d.vert_uniforms, d.vert_uniforms_size);
+     if (d.frag_uniforms) d.frag_uniforms = poe(d.frag_uniforms, d.frag_uniforms_size);
+-    return q;
++    q.desenho = true;
++    const uint32_t h = cabeca.fetch_add(1) + 1;
++    if (dormindo.load() && h - cauda.load(std::memory_order_relaxed) >= 48) acordar(); // a batch waits (present wakes it anyway)
+ }
+ } // namespace fila
+ 
+@@ -330,15 +428,14 @@ bool is_borderless() { return TO(is_borderless); }
+ bool draw(const Draw &d) {
+ #ifdef __ANDROID__
+     if (fila::ligada) {
+-        {
++        static uint32_t ta = 0, tp = 0; // same target as the draw before: already known
++        if (ta != d.target_addr || tp != d.depth_addr) {
+             std::lock_guard<std::mutex> l(fila::m_sombra);
+             fila::alvos.insert(d.target_addr);
+             if (d.depth_addr) fila::profundidades.insert(d.depth_addr);
++            ta = d.target_addr, tp = d.depth_addr;
+         }
+-        auto q = fila::copiar(d);
+-        fila::por([q] {
+-            if (!vkb::draw(q->d)) vt::logf("vitart: desenho Vulkan falhou: %s", vkb::last_error());
+-        });
++        fila::desenhar(d);
+         return true;
+     }
+ #endif
+diff --git a/runtime/vitart/gxm_tex.cpp b/runtime/vitart/gxm_tex.cpp
+index 263eb0b..c29caa4 100644
+--- a/runtime/vitart/gxm_tex.cpp
++++ b/runtime/vitart/gxm_tex.cpp
+@@ -4,6 +4,7 @@
+ #include "gxm_tex.h"
+ 
+ #include <cstring>
++#include <vector>
+ 
+ namespace gxmtex {
+ namespace {
+@@ -39,38 +40,6 @@ void rgb565(uint32_t c, int out[3]) {
+     out[2] = (int)(c & 31) * 255 / 31;
+ }
+ 
+-// 16 texels RGBA de um bloco BC1 (8 bytes); alpha_mode = BC1 com alfa de 1 bit.
+-void bc1(const uint8_t *b, bool alpha_mode, uint8_t px[16][4]) {
+-    const uint32_t c0 = b[0] | (b[1] << 8), c1 = b[2] | (b[3] << 8);
+-    int p[4][3];
+-    rgb565(c0, p[0]);
+-    rgb565(c1, p[1]);
+-    const bool four = (c0 > c1) || !alpha_mode;
+-    for (int c = 0; c < 3; c++) {
+-        p[2][c] = four ? (2 * p[0][c] + p[1][c]) / 3 : (p[0][c] + p[1][c]) / 2;
+-        p[3][c] = four ? (p[0][c] + 2 * p[1][c]) / 3 : 0;
+-    }
+-    for (int i = 0; i < 16; i++) {
+-        const int s = (b[4 + i / 4] >> (2 * (i % 4))) & 3;
+-        px[i][0] = (uint8_t)p[s][0], px[i][1] = (uint8_t)p[s][1], px[i][2] = (uint8_t)p[s][2];
+-        px[i][3] = (alpha_mode && !four && s == 3) ? 0 : 255;
+-    }
+-}
+-
+-void bc3_alpha(const uint8_t *b, uint8_t px[16][4]) {
+-    const int a0 = b[0], a1 = b[1];
+-    int pal[8] = {a0, a1};
+-    if (a0 > a1) {
+-        for (int i = 1; i < 7; i++) pal[i + 1] = ((7 - i) * a0 + i * a1) / 7;
+-    } else {
+-        for (int i = 1; i < 5; i++) pal[i + 1] = ((5 - i) * a0 + i * a1) / 5;
+-        pal[6] = 0, pal[7] = 255;
+-    }
+-    uint64_t v = 0;
+-    for (int i = 0; i < 6; i++) v |= (uint64_t)b[2 + i] << (8 * i);
+-    for (int i = 0; i < 16; i++) px[i][3] = (uint8_t)pal[(v >> (3 * i)) & 7];
+-}
+-
+ void swizzle4(const uint8_t *in, uint32_t swz, uint8_t *out) {
+     // SceGxmTextureSwizzle4Mode: 0 ABGR, 1 ARGB, 2 RGBA, 3 BGRA, 4 1BGR, 5 1RGB, 6 RGB1, 7 BGR1.
+     static const int order[8][4] = {{0, 1, 2, 3}, {2, 1, 0, 3}, {3, 2, 1, 0}, {1, 2, 3, 0},
+@@ -121,32 +90,83 @@ size_t data_size(const Info &t) {
+     return (size_t)(ty == 6 ? t.stride : ((w + 7) & ~7u) * bpp) * (h - 1) + (size_t)w * bpp;
+ }
+ 
+-bool decode(const uint8_t *guest, const Info &t, std::vector<uint8_t> &rgba) {
++// Position in memory of each column and row of a w x h grid: the Vita's Z order splits into a part from x and one from y,
++// so a texel is at cx[x] + cy[y] (the same numbers as zorder(), computed once per texture).
++namespace {
++struct Order {
++    std::vector<uint32_t> cx, cy;
++    void z(uint32_t w, uint32_t h, uint32_t unit) {
++        const uint32_t pw = pow2(w), ph = pow2(h);
++        cx.resize(w), cy.resize(h);
++        for (uint32_t x = 0; x < w; x++) cx[x] = zorder(x, 0, pw, ph) * unit;
++        for (uint32_t y = 0; y < h; y++) cy[y] = zorder(0, y, pw, ph) * unit;
++    }
++};
++inline uint32_t load32(const uint8_t *p) {
++    uint32_t v;
++    std::memcpy(&v, p, 4);
++    return v;
++}
++// the four colours of a BC block as RGBA words
++inline void bc_colours(const uint8_t *b, bool alpha_mode, uint32_t pal[4]) {
++    const uint32_t c0 = b[0] | (b[1] << 8), c1 = b[2] | (b[3] << 8);
++    int p[4][3];
++    rgb565(c0, p[0]), rgb565(c1, p[1]);
++    const bool four = c0 > c1 || !alpha_mode;
++    for (int c = 0; c < 3; c++) {
++        p[2][c] = four ? (2 * p[0][c] + p[1][c]) / 3 : (p[0][c] + p[1][c]) / 2;
++        p[3][c] = four ? (p[0][c] + 2 * p[1][c]) / 3 : 0;
++    }
++    for (int i = 0; i < 4; i++) pal[i] = (uint32_t)p[i][0] | (uint32_t)p[i][1] << 8 | (uint32_t)p[i][2] << 16 | 0xFF000000u;
++    if (alpha_mode && !four) pal[3] = 0;
++}
++
++} // namespace
++
++__attribute__((optimize("O3"))) bool decode(const uint8_t *guest, const Info &t, std::vector<uint8_t> &rgba) {
+     const uint32_t w = t.width, h = t.height, ty = t.type, fmt = t.base;
+     if (!w || !h || w > 4096 || h > 4096) return false;
+     const bool swizzled = ty == 0 || ty == 1 || ty == 5 || ty == 7;
+-    rgba.assign((size_t)w * h * 4, 255);
+     const uint8_t *src = guest + t.data;
++    static thread_local Order o;
+     if (fmt == 0x85000000u || fmt == 0x86000000u || fmt == 0x87000000u) {
++        rgba.resize((size_t)w * h * 4);
+         const uint32_t bw = (w + 3) / 4, bh = (h + 3) / 4, bsize = fmt == 0x85000000u ? 8 : 16;
+-        const uint32_t pw = pow2(bw), ph = pow2(bh);
+-        uint8_t px[16][4];
++        if (swizzled) o.z(bw, bh, bsize);
++        uint32_t *out = reinterpret_cast<uint32_t *>(rgba.data());
+         for (uint32_t by = 0; by < bh; by++)
+             for (uint32_t bx = 0; bx < bw; bx++) {
+-                const uint8_t *b = src + (size_t)(swizzled ? zorder(bx, by, pw, ph) : by * bw + bx) * bsize;
++                const uint8_t *b = src + (swizzled ? (size_t)o.cx[bx] + o.cy[by] : (size_t)(by * bw + bx) * bsize);
++                uint32_t pal[4], px[16];
+                 if (fmt == 0x85000000u) {
+-                    bc1(b, true, px);
++                    bc_colours(b, true, pal);
++                    uint32_t sel = load32(b + 4);
++                    for (int i = 0; i < 16; i++, sel >>= 2) px[i] = pal[sel & 3];
+                 } else {
+-                    bc1(b + 8, false, px);
+-                    if (fmt == 0x86000000u)
+-                        for (int i = 0; i < 16; i++) px[i][3] = (uint8_t)(((b[i / 2] >> (4 * (i % 2))) & 15) * 17);
+-                    else
+-                        bc3_alpha(b, px);
+-                }
+-                for (int i = 0; i < 16; i++) {
+-                    const uint32_t x = bx * 4 + i % 4, y = by * 4 + i / 4;
+-                    if (x < w && y < h) std::memcpy(&rgba[((size_t)y * w + x) * 4], px[i], 4);
++                    bc_colours(b + 8, false, pal);
++                    uint32_t sel = load32(b + 12);
++                    if (fmt == 0x86000000u) {
++                        for (int i = 0; i < 16; i++, sel >>= 2)
++                            px[i] = (pal[sel & 3] & 0xFFFFFFu) | (uint32_t)(((b[i / 2] >> (4 * (i % 2))) & 15) * 17) << 24;
++                    } else {
++                        const int a0 = b[0], a1 = b[1];
++                        uint32_t al[8] = {(uint32_t)a0, (uint32_t)a1};
++                        if (a0 > a1) {
++                            for (int i = 1; i < 7; i++) al[i + 1] = ((7 - i) * a0 + i * a1) / 7;
++                        } else {
++                            for (int i = 1; i < 5; i++) al[i + 1] = ((5 - i) * a0 + i * a1) / 5;
++                            al[6] = 0, al[7] = 255;
++                        }
++                        uint64_t v = load32(b + 2) | (uint64_t)(b[6] | b[7] << 8) << 32;
++                        for (int i = 0; i < 16; i++, sel >>= 2, v >>= 3) px[i] = (pal[sel & 3] & 0xFFFFFFu) | al[v & 7] << 24;
++                    }
+                 }
++                const uint32_t cw = w - bx * 4 < 4 ? w - bx * 4 : 4, ch = h - by * 4 < 4 ? h - by * 4 : 4;
++                uint32_t *d = out + (size_t)by * 4 * w + bx * 4;
++                if (cw == 4)
++                    for (uint32_t r = 0; r < ch; r++) std::memcpy(d + (size_t)r * w, px + 4 * r, 16);
++                else
++                    for (uint32_t r = 0; r < ch; r++) std::memcpy(d + (size_t)r * w, px + 4 * r, cw * 4);
+             }
+         return true;
+     }
+@@ -158,29 +178,48 @@ bool decode(const uint8_t *guest, const Info &t, std::vector<uint8_t> &rgba) {
+     case 0x07000000u: bpp = 2; break; // U8U8
+     default: return false;
+     }
+-    const uint32_t pw = pow2(w), ph = pow2(h), tw = (w + 31) / 32;
++    rgba.resize((size_t)w * h * 4);
+     const uint32_t stride = ty == 6 ? t.stride : ((w + 7) & ~7u) * bpp;
+-    const uint8_t *pal = fmt == 0x95000000u ? guest + t.palette : nullptr;
+-    for (uint32_t y = 0; y < h; y++)
+-        for (uint32_t x = 0; x < w; x++) {
+-            size_t off;
+-            if (swizzled)
+-                off = (size_t)zorder(x, y, pw, ph) * bpp;
+-            else if (ty == 4)
+-                off = (size_t)(((((x >> 5) + tw * (y >> 5)) << 10) | (x & 31) | ((y & 31) << 5))) * bpp;
+-            else
+-                off = (size_t)y * stride + (size_t)x * bpp;
+-            const uint8_t *s = src + off;
+-            uint8_t *d = &rgba[((size_t)y * w + x) * 4];
+-            if (fmt == 0x0C000000u)
+-                swizzle4(s, t.swizzle, d);
+-            else if (fmt == 0x95000000u)
+-                swizzle4(pal + 4 * s[0], t.swizzle, d);
+-            else if (fmt == 0x00000000u)
+-                d[0] = d[1] = d[2] = s[0], d[3] = 255;
+-            else
+-                d[0] = d[1] = d[2] = s[0], d[3] = s[1];
++    if (swizzled) {
++        o.z(w, h, bpp);
++    } else if (ty == 4) {
++        const uint32_t tw = (w + 31) / 32;
++        o.cx.resize(w), o.cy.resize(h);
++        for (uint32_t x = 0; x < w; x++) o.cx[x] = (((x >> 5) << 10) | (x & 31)) * bpp;
++        for (uint32_t y = 0; y < h; y++) o.cy[y] = (((tw * (y >> 5)) << 10) | ((y & 31) << 5)) * bpp;
++    }
++    const bool table = swizzled || ty == 4;
++    uint32_t pal[256];
++    if (fmt == 0x95000000u)
++        for (int i = 0; i < 256; i++) swizzle4(guest + t.palette + 4 * i, t.swizzle, reinterpret_cast<uint8_t *>(&pal[i]));
++    else if (fmt == 0x00000000u)
++        for (uint32_t i = 0; i < 256; i++) pal[i] = i * 0x010101u | 0xFF000000u;
++    for (uint32_t y = 0; y < h; y++) {
++        uint32_t *d = reinterpret_cast<uint32_t *>(&rgba[(size_t)y * w * 4]);
++        const uint8_t *row = src + (table ? (size_t)o.cy[y] : (size_t)y * stride);
++        const uint32_t *cx = o.cx.data();
++        if (bpp == 1) {
++            if (table) for (uint32_t x = 0; x < w; x++) d[x] = pal[row[cx[x]]];
++            else for (uint32_t x = 0; x < w; x++) d[x] = pal[row[x]];
++        } else if (bpp == 4) {
++            if (t.swizzle == 0) {
++                if (table) for (uint32_t x = 0; x < w; x++) d[x] = load32(row + cx[x]);
++                else std::memcpy(d, row, (size_t)w * 4);
++            } else if (t.swizzle == 1) { // ARGB: red and blue change places
++                for (uint32_t x = 0; x < w; x++) {
++                    const uint32_t v = load32(row + (table ? cx[x] : x * 4));
++                    d[x] = (v & 0xFF00FF00u) | (v >> 16 & 0xFF) | (v & 0xFF) << 16;
++                }
++            } else {
++                for (uint32_t x = 0; x < w; x++) swizzle4(row + (table ? cx[x] : x * 4), t.swizzle, reinterpret_cast<uint8_t *>(d + x));
++            }
++        } else {
++            for (uint32_t x = 0; x < w; x++) {
++                const uint8_t *q = row + (table ? cx[x] : x * 2);
++                d[x] = q[0] * 0x010101u | (uint32_t)q[1] << 24;
++            }
+         }
++    }
+     return true;
+ }
+ 
+diff --git a/runtime/vitart/gxm_texto.cpp b/runtime/vitart/gxm_texto.cpp
+index ecbf5ab..be36f8d 100644
+--- a/runtime/vitart/gxm_texto.cpp
++++ b/runtime/vitart/gxm_texto.cpp
+@@ -27,7 +27,7 @@ bool squeeze_text_lines(gvk::Draw &d, int pos, float s, std::vector<uint8_t> &co
+         if (!a || a->fmt != 9 || a->comps < 2) return false; // posição em float, o formato da interface
+         gvk::VertexStream &st = d.raw_streams[a->stream];
+         copy.assign(st.data, st.data + st.size);
+-        st.data = copy.data();
++        st.data = copy.data(), st.held = false;
+         raw = copy.data() + a->offset, stride = st.stride;
+     }
+     auto xy = [&](uint32_t v, int c) -> float & {
+@@ -178,7 +178,7 @@ bool squeeze_hud_x(gvk::Draw &d, int pos, float f, std::vector<uint8_t> &copy, H
+         gvk::VertexStream &st = d.raw_streams[a->stream];
+         if (st.data != copy.data()) { // o texto já pode ter copiado este stream
+             copy.assign(st.data, st.data + st.size);
+-            st.data = copy.data();
++            st.data = copy.data(), st.held = false;
+         }
+         raw = copy.data() + a->offset, stride = st.stride;
+     }
+diff --git a/runtime/vitart/gxm_vk.h b/runtime/vitart/gxm_vk.h
+index bfe9911..af26193 100644
+--- a/runtime/vitart/gxm_vk.h
++++ b/runtime/vitart/gxm_vk.h
+@@ -50,6 +50,7 @@ constexpr uint32_t kPbrParamFloats = 56;
+ struct VertexStream {
+     const uint8_t *data = nullptr;
+     uint32_t stride = 0, size = 0;
++    bool held = false; // never written again and kept alive by Draw::keep: the queue need not copy it
+ };
+ struct VertexAttr {
+     uint32_t location = 0, stream = 0, offset = 0, fmt = 9, comps = 4;
+@@ -136,6 +137,9 @@ const char *backend_name();
+ // false se o driver não tem descritores para a variante PBR (Mali antigo: 4 conjuntos). Vale depois do init.
+ bool pbr_supported();
+ 
++#ifdef __SWITCH__
++void set_swap_interval(uint32_t refreshes); // gxm_dk.cpp: screen refreshes each picture stays
++#endif
+ #include "gxm_api.inc"
+ 
+ } // namespace gvk
+diff --git a/runtime/vitart/hle_gxm.cpp b/runtime/vitart/hle_gxm.cpp
+index 442bcba..23a3c7f 100644
+--- a/runtime/vitart/hle_gxm.cpp
++++ b/runtime/vitart/hle_gxm.cpp
+@@ -3,6 +3,7 @@
+ // ponteiros válidos) com o estado no host. Ainda não desenha: grava o que cada cena pede e
+ // conclui as notificações na hora, para o jogo seguir o laço. O renderizador Vulkan entra aqui.
+ #include "vitart.h"
++#include "spike.h"
+ #include "gxm_tex.h"
+ #include "gxm_texto.h"
+ #include "gxm_vk.h"
+@@ -12,6 +13,7 @@
+ 
+ #define STB_IMAGE_IMPLEMENTATION
+ #define STBI_ONLY_PNG
++#define STBI_ONLY_JPEG // the start screen's pictures
+ #define STBI_NO_STDIO_WARNINGS
+ #include "stb_image.h"
+ 
+@@ -36,10 +38,14 @@
+ #ifdef __ANDROID__
+ #include <fcntl.h>
+ #include <unistd.h>
++#ifdef __SWITCH__
++#include "nx.h"
++#else
+ #include "spirv-tools/libspirv.hpp"
+ #include "spirv-tools/optimizer.hpp"
+ #include <sys/resource.h>
+ #endif
++#endif
+ 
+ namespace vt {
+ std::string mods_dir_for(const std::string &psarc_name); // hle_io.cpp: pasta dos mods
+@@ -53,10 +59,13 @@ struct VertexProgram {
+     uint32_t program = 0; // SceGxmProgram* no guest
+     std::vector<uint8_t> attributes, streams;
+     uint32_t attr_count = 0, stream_count = 0;
++    std::shared_ptr<std::vector<uint32_t>> spv; uint32_t spv_gen = 0; // spv_of(program) while g_spv_gen stays
++    std::vector<uint32_t> locs; bool locs_ok = false;
+ };
+ struct FragmentProgram {
+     uint32_t program = 0, vertex_program = 0, output_format = 0, msaa = 0;
+     std::vector<uint8_t> blend;
++    std::shared_ptr<std::vector<uint32_t>> spv; uint32_t spv_gen = 0;
+ };
+ struct DrawCall {
+     uint32_t prim, index_type, index_data, index_count, vprog, fprog;
+@@ -83,6 +92,7 @@ static std::mutex g_gxm_mutex;
+ static std::unordered_map<uint32_t, std::shared_ptr<Context>> g_contexts;
+ static std::unordered_map<uint32_t, std::shared_ptr<VertexProgram>> g_vprogs;
+ static std::unordered_map<uint32_t, std::shared_ptr<FragmentProgram>> g_fprogs;
++static std::atomic<bool> g_prog_reused{ false }; // a program handle was given out twice: the per-thread tables are not used
+ static std::unordered_map<uint32_t, uint32_t> g_program_ids; // id -> SceGxmProgram*
+ static std::unordered_map<std::string, uint32_t> g_vprog_cache, g_fprog_cache;
+ static std::unordered_map<uint32_t, uint32_t> g_id_of_program;
+@@ -95,10 +105,17 @@ static uint32_t new_object(uint32_t size, const char *what) {
+     return a;
+ }
+ 
+-static std::shared_ptr<Context> context_of(uint32_t h) {
++// Contexts live until the end of the program: a slot is written once (first handle that lands there) and read without a lock.
++struct CtxSlot { std::atomic<uint32_t> h{ 0 }; std::atomic<Context *> p{ nullptr }; };
++static CtxSlot g_ctx_slot[4];
++static Context *context_of(uint32_t h) {
++    CtxSlot &sl = g_ctx_slot[(h >> 4) & 3];
++    if (h && sl.h.load(std::memory_order_acquire) == h) return sl.p.load(std::memory_order_relaxed);
+     const std::lock_guard<std::mutex> lock(g_gxm_mutex);
+     auto it = g_contexts.find(h);
+-    return it == g_contexts.end() ? nullptr : it->second;
++    if (it == g_contexts.end()) return nullptr;
++    if (!sl.h.load(std::memory_order_relaxed)) sl.p.store(it->second.get(), std::memory_order_relaxed), sl.h.store(h, std::memory_order_release);
++    return it->second.get();
+ }
+ 
+ // ------------------------------------------------------- estatística de quadros
+@@ -111,8 +128,6 @@ static void report_frame() {
+     const auto now = std::chrono::steady_clock::now();
+     const double dt = std::chrono::duration<double>(now - g_last_report).count();
+     if (dt >= 5.0) {
+-        logf("vitart: gxm: %llu quadros (%.1f/s), %llu cenas, %llu desenhos no total", (unsigned long long)f,
+-            (f - g_last_frames) / dt, (unsigned long long)g_scenes.load(), (unsigned long long)g_draws.load());
+         g_last_report = now;
+         g_last_frames = f;
+     }
+@@ -285,6 +300,7 @@ bool last_projection(float out[16]) {
+ }
+ static std::mutex g_vk_mutex;
+ static std::unordered_map<uint32_t, std::shared_ptr<std::vector<uint32_t>>> g_spv; // programa -> SPIR-V
++static uint32_t g_spv_gen = 1; // under g_vk_mutex
+ // Texturas decodificadas por descritor. O conteúdo no guest é conferido (hash) uma vez por quadro
+ // apresentado: o Bink escreve cada quadro do vídeo no mesmo endereço.
+ struct TexEntry {
+@@ -345,6 +361,7 @@ bool texpack_available() {
+     texpack_load();
+     return !g_texpack.empty();
+ }
++static void icons_preload();
+ static void texpack_load() {
+     static bool done = false;
+     if (done) return;
+@@ -412,6 +429,9 @@ static void texpack_load() {
+             if (n) logf("vitart: ícones de %s %s: %zu texturas", what, dir.path().filename().string().c_str(), n), g_icon_atlas[mode] = true;
+         }
+     }
++#ifdef __SWITCH__
++    icons_preload();
++#endif
+ }
+ static uint64_t fnv64(const uint8_t *p, size_t n, uint64_t h = 0xCBF29CE484222325ull) {
+     for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x100000001B3ull;
+@@ -453,7 +473,7 @@ struct TexpackJob {
+     // textura do Vita para o ajuste do alfa, feito na thread (antes era no thread do jogo, ao trocar)
+     std::shared_ptr<const std::vector<uint8_t>> orig;
+     uint32_t ow = 0, oh = 0;
+-    bool ajustado = false, recusado = false;
++    bool ajustado = false, recusado = false, fica = false;
+ };
+ static bool texpack_ajustar(uint64_t key, const std::vector<uint8_t> &orig, uint32_t ow, uint32_t oh, TexpackJob &job);
+ static std::unordered_map<uint64_t, std::shared_ptr<TexpackJob>> g_tp_jobs;
+@@ -597,7 +617,7 @@ static void texpack_start(uint64_t key, std::shared_ptr<const std::vector<uint8_
+     job->orig = std::move(orig), job->ow = ow, job->oh = oh;
+     g_tp_jobs[key] = job;
+     const std::string path = tp_path(key);
+-    std::thread([job, path, key] {
++    vt::spawn_detached([job, path, key] {
+         {
+             std::unique_lock<std::mutex> l(g_tp_sem_mutex);
+             g_tp_sem_cv.wait(l, [] { return g_tp_running < 3; });
+@@ -635,7 +655,27 @@ static void texpack_start(uint64_t key, std::shared_ptr<const std::vector<uint8_
+         }
+         g_tp_sem_cv.notify_one();
+         job->done = true;
+-    }).detach();
++    });
++}
++// The button pictures are ours: read while the game starts, kept, and taken without comparing.
++static void icons_preload() {
++    for (auto &kv : g_texkbm) {
++        if (g_tp_jobs.count(kv.first)) continue;
++        auto job = std::make_shared<TexpackJob>();
++        job->ajustado = job->fica = true;
++        g_tp_jobs[kv.first] = job;
++        const std::string path = kv.second;
++        vt::spawn_detached([job, path] {
++            int x = 0, y = 0, c = 0;
++            if (stbi_uc *img = stbi_load(path.c_str(), &x, &y, &c, 4)) {
++                job->px = std::make_shared<std::vector<uint8_t>>(img, img + (size_t)x * y * 4);
++                job->w = (uint32_t)x, job->h = (uint32_t)y;
++                stbi_image_free(img);
++                texpack_reduzir(*job->px, job->w, job->h, texpack_lado_max());
++            } else logf("cannot read %s", path.c_str());
++            job->done = true;
++        });
++    }
+ }
+ // PNG pronto para a chave: valida pelo conteúdo contra a textura original e devolve o HD (ou nulo).
+ static std::shared_ptr<std::vector<uint8_t>> texpack_take(uint64_t key, const gxmtex::Info &info,
+@@ -646,7 +686,7 @@ static std::shared_ptr<std::vector<uint8_t>> texpack_take(uint64_t key, const gx
+     if (it == g_tp_jobs.end()) return finished = true, nullptr;
+     if (!it->second->done) return nullptr;
+     auto job = it->second;
+-    g_tp_jobs.erase(it);
++    if (!job->fica) g_tp_jobs.erase(it);
+     finished = true;
+     if (!job->px || orig.empty()) return nullptr;
+     if (!job->ajustado) { // sem a original na partida (não deveria): ajusta aqui, como antes
+@@ -753,8 +793,26 @@ static bool texpack_ajustar(uint64_t key, const std::vector<uint8_t> &orig, uint
+     return true;
+ }
+ static std::map<std::array<uint32_t, 4>, TexEntry> g_texcache;
+-static uint64_t content_hash(const uint8_t *p, size_t n, uint64_t h) {
++// four independent multiplications at a time: 32 bytes per round
++static inline size_t hash_lanes(const uint8_t *p, size_t n, uint64_t &h) {
++    if (n < 64) return 0;
++    uint64_t a = h, b = h ^ 0xff51afd7ed558ccdull, c = h ^ 0xc4ceb9fe1a85ec53ull, d = h ^ 0x9E3779B97F4A7C15ull;
+     size_t i = 0;
++    for (; i + 32 <= n; i += 32) {
++        uint64_t v[4];
++        std::memcpy(v, p + i, 32);
++        a = (a ^ v[0]) * 0x9E3779B97F4A7C15ull, b = (b ^ v[1]) * 0x9E3779B97F4A7C15ull;
++        c = (c ^ v[2]) * 0x9E3779B97F4A7C15ull, d = (d ^ v[3]) * 0x9E3779B97F4A7C15ull;
++        a ^= a >> 29, b ^= b >> 29, c ^= c >> 29, d ^= d >> 29;
++    }
++    h = (a ^ (b << 17 | b >> 47)) * 0xff51afd7ed558ccdull;
++    h = (h ^ (h >> 32) ^ c) * 0xc4ceb9fe1a85ec53ull;
++    h = (h ^ (h >> 29) ^ (d << 31 | d >> 33)) * 0x9E3779B97F4A7C15ull;
++    h ^= h >> 32;
++    return i;
++}
++static uint64_t content_hash(const uint8_t *p, size_t n, uint64_t h) {
++    size_t i = hash_lanes(p, n, h);
+     for (; i + 8 <= n; i += 8) {
+         uint64_t v;
+         std::memcpy(&v, p + i, 8);
+@@ -812,7 +870,9 @@ static bool vk_on() {
+                 g_shader_ext = gvk::backend() == gvk::Backend::d3d11 ? ".dx11" : ".spv";
+                 logf("vitart: renderizador %s ligado (shaders em %s)", gvk::backend_name(), g_spv_dir.c_str());
+ #ifdef __ANDROID__
++#ifndef __SWITCH__
+                 pacote_iniciar(g_spv_dir);
++#endif
+ #endif
+             }
+         }
+@@ -870,6 +930,7 @@ static bool pacote_carregar(const std::string &arq, uint32_t n_esperado, uint64_
+     return true;
+ }
+ // um shader pelos passos do otimizador; false = fica o original
++#ifndef __SWITCH__
+ static bool spv_otimizar(const std::vector<uint32_t> &in, std::vector<uint32_t> &out) {
+     static const std::vector<std::string> passos = {
+         "--private-to-local", "--scalar-replacement=0", "--ssa-rewrite", "--ccp", "--simplify-instructions",
+@@ -887,7 +948,7 @@ static bool spv_otimizar(const std::vector<uint32_t> &in, std::vector<uint32_t>
+ }
+ static void pacote_iniciar(const std::string &dir) {
+     if (getenv("VITART_SEM_PACOTE_SHADERS")) return;
+-    std::thread([dir] {
++    vt::spawn_detached([dir] {
+         const uint64_t t0 = now_ns();
+         std::vector<std::pair<uint64_t, std::string>> arqs;
+         uint64_t bytes = 0;
+@@ -968,8 +1029,9 @@ static void pacote_iniciar(const std::string &dir) {
+         if (std::rename(tmp.c_str(), arq.c_str()) != 0) return;
+         if (pacote_carregar(arq, n, bytes))
+             logf("vitart: pacote de shaders montado: %u em %.1f s (%.0f MB)", n, (now_ns() - t0) / 1e9, bytes / 1048576.0);
+-    }).detach();
++    });
+ }
++#endif
+ static std::shared_ptr<std::vector<uint32_t>> pacote_ler(const std::string &nome) {
+     if (!g_pacote_pronto || nome.size() < 16) return nullptr;
+     const uint64_t h = std::strtoull(nome.substr(0, 16).c_str(), nullptr, 16);
+@@ -1005,7 +1067,16 @@ static std::shared_ptr<std::vector<uint32_t>> spv_of(uint32_t prog) {
+     const uint32_t size = rd32(prog + 8);
+     const uint8_t *b = ptr<uint8_t>(prog);
+     const std::string name = spv_name(prog);
++#ifdef __SWITCH__
++    // the renderer finds the program in shaders.pak by the hash; word 3: texture units it samples
++    std::shared_ptr<std::vector<uint32_t>> code;
++    const uint64_t nh = std::strtoull(name.c_str(), nullptr, 16);
++    uint32_t smp = 0;
++    if (nxp::shader_info(nh, smp))
++        code = std::make_shared<std::vector<uint32_t>>(std::vector<uint32_t>{0x4B574F47u, (uint32_t)nh, (uint32_t)(nh >> 32), smp, 0, 0, 0, 0});
++#else
+     std::shared_ptr<std::vector<uint32_t>> code = spv_read(g_spv_dir + "/" + name + g_shader_ext);
++#endif
+     if (!code) {
+         std::filesystem::create_directories(g_spv_dir + "/miss");
+         std::ofstream o(g_spv_dir + "/miss/" + name + ".gxp", std::ios::binary);
+@@ -1056,8 +1127,11 @@ struct PbrProgInfo {
+ };
+ static const PbrProgInfo &pbr_prog(uint32_t prog) {
+     static std::unordered_map<uint32_t, PbrProgInfo> cache;
++    static struct { uint32_t p; const PbrProgInfo *i; } quick[256]; // under g_vk_mutex, like the map
++    auto &qk = quick[(prog >> 4) & 255];
++    if (qk.i && qk.p == prog) return *qk.i;
+     auto it = cache.find(prog);
+-    if (it != cache.end()) return it->second;
++    if (it != cache.end()) return qk.p = prog, *(qk.i = &it->second);
+     PbrProgInfo info;
+     const uint32_t n = rd32(prog + 0x24);
+     for (uint32_t i = 0; i < n; i++) {
+@@ -1124,7 +1198,7 @@ static uint32_t attr_size(uint32_t fmt) { return fmt <= 1 || fmt == 4 || fmt ==
+ // hash rápido de um trecho de memória (8 bytes por vez): conferir se o vértice mudou
+ static uint64_t hash_rapido(const uint8_t *p, size_t n) {
+     uint64_t h = 0x9E3779B97F4A7C15ull ^ n;
+-    size_t i = 0;
++    size_t i = hash_lanes(p, n, h);
+     for (; i + 8 <= n; i += 8) {
+         uint64_t w;
+         std::memcpy(&w, p + i, 8);
+@@ -1156,11 +1230,12 @@ static void attr_one(uint8_t *p, uint32_t fmt) {
+ // Qualcomm não tem R8G8B8/R16G16B16) vai com 4, o quarto = 1. Antes, um atributo assim mandava o desenho inteiro
+ // para a conversão em float na CPU (4 a 10 ms por quadro numa Adreno 619).
+ static void realign_streams(std::vector<gvk::VertexStream> &streams, std::vector<gvk::VertexAttr> &attrs, uint32_t nv,
+-                            std::vector<std::vector<uint8_t>> &store, const std::vector<uint8_t> *expand = nullptr) {
++                            std::vector<std::vector<uint8_t>> &store, std::vector<std::shared_ptr<std::vector<uint8_t>>> &keep,
++                            const std::vector<uint8_t> *expand = nullptr) {
+     static const bool off = getenv("VITART_VK_NO_REALIGN") != nullptr; // comparação: o layout cru como antes
+     struct Realinhado {
+         uint64_t h = 0;
+-        std::vector<uint8_t> out;
++        std::shared_ptr<std::vector<uint8_t>> out; // a new one when the content changes while a queued draw still reads it
+     };
+     static thread_local std::unordered_map<uint64_t, Realinhado> cache;
+     static thread_local size_t cache_bytes = 0;
+@@ -1170,32 +1245,26 @@ static void realign_streams(std::vector<gvk::VertexStream> &streams, std::vector
+     for (uint32_t b = 0; b < streams.size(); b++) {
+         gvk::VertexStream &st = streams[b];
+         bool bad = false, alarga = false;
+-        std::vector<gvk::VertexAttr *> mine;
+-        std::vector<uint8_t> exp_mine;
++        gvk::VertexAttr *mine[32]; // on the stack: this runs for every draw
++        uint8_t exp_mine[32];
++        size_t nm = 0;
+         for (size_t ai = 0; ai < attrs.size(); ai++) {
+             gvk::VertexAttr &a = attrs[ai];
+             if (a.stream != b) continue;
+-            mine.push_back(&a);
++            if (nm == 32) break;
+             const uint8_t e = expand && ai < expand->size() ? (*expand)[ai] : 0;
+-            exp_mine.push_back(e);
++            mine[nm] = &a, exp_mine[nm++] = e;
+             if (e) alarga = true;
+             const uint32_t cs = attr_size(a.fmt);
+             if (a.offset % cs || st.stride % cs) bad = true;
+         }
+         if (off && !alarga) continue;
+-        if ((!bad && !alarga) || mine.empty()) continue;
+-        {   // em ordem de offset, levando junto a marca de alargar
+-            std::vector<size_t> ord(mine.size());
+-            for (size_t i = 0; i < ord.size(); i++) ord[i] = i;
+-            std::sort(ord.begin(), ord.end(), [&](size_t x, size_t y) { return mine[x]->offset < mine[y]->offset; });
+-            std::vector<gvk::VertexAttr *> m2;
+-            std::vector<uint8_t> e2;
+-            for (size_t i : ord) m2.push_back(mine[i]), e2.push_back(exp_mine[i]);
+-            mine.swap(m2), exp_mine.swap(e2);
+-        }
+-        std::vector<uint32_t> old_off(mine.size()), bytes(mine.size()), copia(mine.size());
++        if ((!bad && !alarga) || !nm) continue;
++        for (size_t i = 1; i < nm; i++) // em ordem de offset, levando junto a marca de alargar
++            for (size_t k = i; k && mine[k]->offset < mine[k - 1]->offset; k--) std::swap(mine[k], mine[k - 1]), std::swap(exp_mine[k], exp_mine[k - 1]);
++        uint32_t old_off[32], bytes[32], copia[32];
+         uint32_t cur = 0;
+-        for (size_t i = 0; i < mine.size(); i++) {
++        for (size_t i = 0; i < nm; i++) {
+             old_off[i] = mine[i]->offset;
+             const uint32_t cs = attr_size(mine[i]->fmt);
+             bytes[i] = cs * mine[i]->comps;             // no layout novo (4 componentes se alargado)
+@@ -1210,30 +1279,53 @@ static void realign_streams(std::vector<gvk::VertexStream> &streams, std::vector
+         static const bool sem_cache = getenv("VITART_VK_NO_REALIGN_CACHE") != nullptr;
+         uint64_t chave = ((uint64_t)(uintptr_t)st.data * 0x9E3779B97F4A7C15ull) ^ ((uint64_t)st.stride << 1) ^ ((uint64_t)nv << 20) ^
+                          ((uint64_t)ns << 48);
+-        for (size_t i = 0; i < mine.size(); i++)
++        for (size_t i = 0; i < nm; i++)
+             chave = (chave ^ (old_off[i] | (uint64_t)copia[i] << 12 | (uint64_t)exp_mine[i] << 24 | (uint64_t)mine[i]->offset << 32 |
+                               (uint64_t)mine[i]->fmt << 48)) * 1099511628211ull;
+         const uint64_t hs = sem_cache ? 0 : hash_rapido(st.data, st.size);
+         if (!sem_cache) {
+             auto it = cache.find(chave);
+-            if (it != cache.end() && it->second.h == hs && it->second.out.size() == (size_t)nv * ns) {
+-                st.data = it->second.out.data();
++            if (it != cache.end() && it->second.h == hs && it->second.out && it->second.out->size() == (size_t)nv * ns) {
++                st.data = it->second.out->data();
+                 st.stride = ns;
+-                st.size = (uint32_t)it->second.out.size();
++                st.size = (uint32_t)it->second.out->size();
++                st.held = true, keep.push_back(it->second.out);
+                 continue;
+             }
+         }
+-        std::vector<uint8_t> &dst = sem_cache ? store.emplace_back((size_t)nv * ns, 0) : cache[chave].out;
+-        if (!sem_cache) {
+-            cache_bytes -= std::min(cache_bytes, dst.size());
+-            dst.assign((size_t)nv * ns, 0);
+-            cache_bytes += dst.size();
+-            cache[chave].h = hs;
++        Realinhado *const slot = sem_cache ? nullptr : &cache[chave];
++        if (slot) {
++            if (slot->out) cache_bytes -= std::min(cache_bytes, slot->out->size());
++            if (!slot->out || slot->out.use_count() > 1) slot->out = std::make_shared<std::vector<uint8_t>>();
++            slot->out->resize((size_t)nv * ns); // (gaps between attributes are not read)
++            cache_bytes += slot->out->size();
++            keep.push_back(slot->out);
++            slot->h = hs;
+         }
++        std::vector<uint8_t> &dst = sem_cache ? store.emplace_back((size_t)nv * ns, 0) : *slot->out;
++        if (!alarga) { // attribute by attribute with a fixed size each: moving meshes come here every picture
++            const uint32_t so = st.stride;
++            for (size_t i = 0; i < nm; i++) {
++                const uint8_t *q = st.data + old_off[i];
++                uint8_t *o = dst.data() + mine[i]->offset;
++                auto run = [&]<uint32_t N>(std::integral_constant<uint32_t, N>) { for (uint32_t v = 0; v < nv; v++, q += so, o += ns) std::memcpy(o, q, N); };
++                switch (copia[i]) {
++                case 1: run(std::integral_constant<uint32_t, 1>{}); break;
++                case 2: run(std::integral_constant<uint32_t, 2>{}); break;
++                case 3: run(std::integral_constant<uint32_t, 3>{}); break;
++                case 4: run(std::integral_constant<uint32_t, 4>{}); break;
++                case 6: run(std::integral_constant<uint32_t, 6>{}); break;
++                case 8: run(std::integral_constant<uint32_t, 8>{}); break;
++                case 12: run(std::integral_constant<uint32_t, 12>{}); break;
++                case 16: run(std::integral_constant<uint32_t, 16>{}); break;
++                default: for (uint32_t v = 0; v < nv; v++, q += so, o += ns) std::memcpy(o, q, copia[i]);
++                }
++            }
++        } else
+         for (uint32_t v = 0; v < nv; v++) {
+             const uint8_t *src = st.data + (size_t)v * st.stride;
+             uint8_t *out = dst.data() + (size_t)v * ns;
+-            for (size_t i = 0; i < mine.size(); i++) {
++            for (size_t i = 0; i < nm; i++) {
+                 if (exp_mine[i] & 0x10) { // formato sem suporte: este atributo vira float (o resto segue cru)
+                     const uint32_t f0 = exp_mine[i] & 0x0F;
+                     float *o = reinterpret_cast<float *>(out + mine[i]->offset);
+@@ -1253,6 +1345,7 @@ static void realign_streams(std::vector<gvk::VertexStream> &streams, std::vector
+         st.data = dst.data();
+         st.stride = ns;
+         st.size = (uint32_t)dst.size();
++        st.held = slot != nullptr;
+     }
+ }
+ 
+@@ -1507,6 +1600,9 @@ static void vk_draw(Context &c, uint32_t prim, uint32_t itype, uint32_t idata, u
+ // desenho). Preenchidas, a imagem em uso como alvo ficava presa também como textura e o driver da Qualcomm (imagens
+ // compactadas em blocos) embaralhava a tela em quadrados. Só entram os bindings que o shader amostra.
+ static uint32_t bindings_amostrados(const std::vector<uint32_t> &spv) {
++#ifdef __SWITCH__
++    return spv[3];
++#endif
+     static std::mutex m;
+     static std::unordered_map<const uint32_t *, uint32_t> cache;
+     const std::lock_guard<std::mutex> lock(m);
+@@ -1533,20 +1629,32 @@ static uint32_t bindings_amostrados(const std::vector<uint32_t> &spv) {
+     return mask;
+ }
+ 
++// smallest and largest index of a draw (vectorised: some 800 draws a picture)
++__attribute__((optimize("O3"), noinline)) static void index_range16(const uint16_t *ix, uint32_t n, uint32_t &lo_, uint32_t &hi_) {
++    uint16_t lo = 0xFFFF, hi = 0;
++    for (uint32_t i = 0; i < n; i++) { const uint16_t v = ix[i]; lo = v < lo ? v : lo; hi = v > hi ? v : hi; }
++    lo_ = lo, hi_ = hi;
++}
+ static void vk_draw_impl(Context &c, uint32_t prim, uint32_t itype, uint32_t idata, uint32_t icount) {
+-    std::shared_ptr<VertexProgram> vp;
+-    std::shared_ptr<FragmentProgram> fp;
+-    {
++    // the last programs by handle, without lock or reference counting: the maps never lose an entry
++    struct PSlot { uint32_t h = 0; std::shared_ptr<VertexProgram> v; std::shared_ptr<FragmentProgram> f; };
++    static thread_local PSlot *const tab = new PSlot[512]; // (not in the thread's own block: that one is small on the console)
++    PSlot &vsl = tab[(c.vprog >> 4) & 255], &fsl = tab[256 + ((c.fprog >> 4) & 255)];
++    if (vsl.h != c.vprog || fsl.h != c.fprog || !vsl.v || !fsl.f || g_prog_reused.load(std::memory_order_acquire)) {
+         const std::lock_guard<std::mutex> lock(g_gxm_mutex);
+         auto v = g_vprogs.find(c.vprog);
+         auto f = g_fprogs.find(c.fprog);
+-        if (v != g_vprogs.end()) vp = v->second;
+-        if (f != g_fprogs.end()) fp = f->second;
++        vsl.h = c.vprog, vsl.v = v != g_vprogs.end() ? v->second : nullptr;
++        fsl.h = c.fprog, fsl.f = f != g_fprogs.end() ? f->second : nullptr;
+     }
++    VertexProgram *const vp = vsl.v.get();
++    FragmentProgram *const fp = fsl.f.get();
+     const uint32_t cs = c.scene.color_surface;
+     if (!vp || !fp || !cs || !icount) return;
+     const std::lock_guard<std::mutex> lock(g_vk_mutex);
+-    auto vs = spv_of(vp->program), fs = spv_of(fp->program);
++    if (vp->spv_gen != g_spv_gen) vp->spv = spv_of(vp->program), vp->spv_gen = g_spv_gen;
++    if (fp->spv_gen != g_spv_gen) fp->spv = spv_of(fp->program), fp->spv_gen = g_spv_gen;
++    const auto &vs = vp->spv, &fs = fp->spv;
+     if (!vs || !fs) {
+         g_vk_skipped++;
+         if (census()) g_census["sem shader"]++;
+@@ -1566,10 +1674,7 @@ static void vk_draw_impl(Context &c, uint32_t prim, uint32_t itype, uint32_t ida
+         const uint32_t *ix = ptr<uint32_t>(idata);
+         for (uint32_t i = 0; i < nidx; i++) maxi = std::max(maxi, ix[i]), mini = std::min(mini, ix[i]);
+     } else {
+-        const uint16_t *ix = ptr<uint16_t>(idata);
+-        uint32_t lo = 0xFFFF, hi = 0;
+-        for (uint32_t i = 0; i < nidx; i++) hi = std::max<uint32_t>(hi, ix[i]), lo = std::min<uint32_t>(lo, ix[i]);
+-        maxi = hi, mini = lo;
++        index_range16(ptr<uint16_t>(idata), nidx, mini, maxi);
+     }
+     maxi -= mini;
+     if (maxi > (1u << 20)) return;
+@@ -1653,7 +1758,7 @@ static void vk_draw_impl(Context &c, uint32_t prim, uint32_t itype, uint32_t ida
+                     gvk::VertexStream &vs_ = raw_streams[binding_of[st]];
+                     vs_.size = (nv - 1) * vs_.stride + end_of[st];
+                 }
+-            realign_streams(raw_streams, raw_attrs, nv, realigned, &alargar);
++            realign_streams(raw_streams, raw_attrs, nv, realigned, keep, &alargar);
+             static bool avisou = false;
+             if (!avisou && std::find(alargar.begin(), alargar.end(), (uint8_t)1) != alargar.end()) {
+                 avisou = true;
+@@ -1699,7 +1804,7 @@ static void vk_draw_impl(Context &c, uint32_t prim, uint32_t itype, uint32_t ida
+     std::memcpy(d.vps, c.viewport_s, sizeof d.vps);
+     d.target_w = rd32(cs + 8), d.target_h = rd32(cs + 12), d.target_addr = rd32(cs + 20);
+     d.depth_addr = c.scene.depth_surface ? rd32(c.scene.depth_surface + 8) : 0;
+-    if (getenv("VITART_VPLOG") && d.depth_func != 7) {
++    if (static const bool vplog = getenv("VITART_VPLOG") != nullptr; vplog && d.depth_func != 7) {
+         static uint32_t last = 0;
+         if (g_present_frame.load() - last >= 300) {
+             last = g_present_frame.load();
+@@ -1782,7 +1887,9 @@ static void vk_draw_impl(Context &c, uint32_t prim, uint32_t itype, uint32_t ida
+                 const int mode = input_icon_mode();
+                 if (!e.px || h != e.hash || (e.kbm_alt && e.icon_mode != mode)) {
+                     auto px = std::make_shared<std::vector<uint8_t>>();
++                    const uint64_t t_dec = now_ns();
+                     const bool ok = n && gxmtex::decode(ptr<uint8_t>(0), info, *px);
++                    spike::add(spike::decode, now_ns() - t_dec);
+                     e.rw = e.rh = 0, e.tp_key = 0, e.kbm_used = false, e.icon_mode = mode;
+                     if (ok) texdump(info, n, *px);
+                     if (static const bool tl = getenv("VITART_TEXLOG") != nullptr; tl) { // diagnóstico: cada textura decodificada
+@@ -1794,6 +1901,22 @@ static void vk_draw_impl(Context &c, uint32_t prim, uint32_t itype, uint32_t ida
+                             logf("vitart: textura %016llx %ux%u base 0x%08x tipo %u ok %d n %zu", (unsigned long long)key, info.width,
+                                  info.height, info.base, info.type, (int)ok, n);
+                     }
++#ifdef __SWITCH__
++                    // one key for everything: button pictures (Switch set only), the font. No HD pack, no PBR materials here.
++                    e.mat_key = 0;
++                    if (ok) {
++                        texpack_load();
++                        const uint32_t wh[2] = {info.width, info.height};
++                        const uint64_t bk = fnv64(ptr<uint8_t>(info.data), std::min<size_t>(4096, n), fnv64(reinterpret_cast<const uint8_t *>(wh), 8));
++                        const uint64_t pk = pal ? fnv64(pal, 1024, bk) : bk;
++                        e.font = pk == kFontKey;
++                        uint64_t kk = 0;
++                        for (const uint64_t k : {pk ^ kSwitchSalt, bk ^ kSwitchSalt})
++                            if (g_texkbm.count(k)) { kk = g_texpack_rejected.count(k) ? 0 : k; break; }
++                        e.kbm_alt = kk != 0;
++                        if (kk) texpack_start(kk, px, info.width, info.height), e.tp_key = kk;
++                    }
++#else
+                     const uint64_t kk0 = ok ? texkbm_key(info, n, kPs5Salt) : 0, kk1 = ok ? texkbm_key(info, n, kKbmSalt) : 0,
+                                    kk2 = ok ? texkbm_key(info, n, kXboxSalt) : 0, kk3 = ok ? texkbm_key(info, n, kSwitchSalt) : 0;
+                     const uint64_t kk = mode == 1 ? kk1 : mode == 2 ? kk2 : mode == 3 ? kk3 : kk0;
+@@ -1810,6 +1933,7 @@ static void vk_draw_impl(Context &c, uint32_t prim, uint32_t itype, uint32_t ida
+                     e.mat_key = ok ? pbr::key_for(ptr<uint8_t>(info.data), n, info.width, info.height,
+                                                   info.base == 0x95000000u && info.palette ? ptr<uint8_t>(info.palette) : nullptr)
+                                    : 0;
++#endif
+                     if (!ok) {
+                         px.reset();
+                         if (census()) {
+@@ -1826,6 +1950,11 @@ static void vk_draw_impl(Context &c, uint32_t prim, uint32_t itype, uint32_t ida
+             if (e.tp_key && e.px) {
+                 uint32_t rw = 0, rh = 0;
+                 bool finished = false;
++#ifdef __SWITCH__ // the button pictures are glyphs of this one: the first text on screen waits for it (some 60 ms)
++                if (g_texkbm.count(e.tp_key))
++                    if (auto j = g_tp_jobs.find(e.tp_key); j != g_tp_jobs.end())
++                        for (int w = 0; w < 1500 && !j->second->done; w++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
++#endif
+                 if (auto hd = texpack_take(e.tp_key, info, *e.px, rw, rh, finished))
+                     e.px = hd, e.rw = rw, e.rh = rh, e.kbm_used = g_texkbm.count(e.tp_key) != 0;
+                 if (finished) e.tp_key = 0;
+@@ -1950,13 +2079,15 @@ static void vk_draw_impl(Context &c, uint32_t prim, uint32_t itype, uint32_t ida
+     ultrawide(d, vp->program, c.vuniform, c.vuniform ? vsize : 0, uw_uniforms, text_copy);
+     const uint64_t tg = now_ns();
+     g_t_tex += tg - t_tex0;
+-    d.keep.reserve(keep.size() + 2);
++    static thread_local std::vector<std::shared_ptr<const void>> donos; // its memory is used again
++    d.keep.swap(donos), d.keep.clear();
+     for (auto &k : keep) d.keep.push_back(k);
+     d.keep.push_back(vs), d.keep.push_back(d.fs == fs->data() ? fs : nullptr);
+     if (d.pbr) d.keep.push_back(spv_pbr_of(fp->program));
+     const bool drew = gvk::draw(d);
+     g_t_gvk += now_ns() - tg;
+     d.raw_streams.swap(raw_streams), d.raw_attrs.swap(raw_attrs), d.textures.swap(tex_tls); // a capacidade volta ao rascunho
++    d.keep.clear(), d.keep.swap(donos);
+     keep.clear();
+     if (!drew)
+         logf("vitart: desenho Vulkan falhou: %s", gvk::last_error());
+@@ -1971,7 +2102,7 @@ static void hitch_tick() {
+     static clk::time_point last = clk::now(), window = clk::now();
+     static gvk::Stats prev{};
+     static uint32_t frames = 0, wframes = 0, slow = 0, logged = 0;
+-    static double worst = 0;
++    static double worst = 0, usual = 16.7;
+     const auto now = clk::now();
+     const double ms = std::chrono::duration<double, std::milli>(now - last).count();
+     last = now;
+@@ -1982,37 +2113,25 @@ static void hitch_tick() {
+     if (frames > 300 && ms > 25.0) {
+         slow++;
+         worst = ms > worst ? ms : worst;
+-        if (logged++ < 400)
+-            logf("vitart: travada %.1f ms (quadro %u): texturas novas %u (%.1f ms), pipelines %u (%.1f ms), cópias %u, "
+-                 "espera GPU %.1f ms",
+-                 ms, g_present_frame.load(), d32(st.uploads, prev.uploads), d64(st.alloc_ns, prev.alloc_ns) / 1e6,
+-                 d32(st.pipes, prev.pipes), d64(st.pipe_ns, prev.pipe_ns) / 1e6, d32(st.snapshots, prev.snapshots),
+-                 d64(st.wait_ns, prev.wait_ns) / 1e6);
++        // a picture that took clearly longer than the usual pace: what each part was doing meanwhile
++        if (ms > usual * 1.45 && logged++ < 600) logf("hitch %.0f ms (picture %u, usual %.0f): %s | %u new textures, images %.1f ms, GPU wait %.1f ms",
++                                                      ms, g_present_frame.load(), usual, spike::text().c_str(), d32(st.uploads, prev.uploads),
++                                                      d64(st.alloc_ns, prev.alloc_ns) / 1e6, d64(st.wait_ns, prev.wait_ns) / 1e6);
+     }
++    usual += (std::min(ms, 50.0) - usual) * 0.05;
++    spike::next();
+     prev = st;
+     if (now - window > std::chrono::seconds(10)) {
+-        if (frames > 300) logf("vitart: ritmo: %u quadros em 10 s, %u acima de 25 ms (pior %.1f ms)", wframes, slow, worst);
+-        static uint64_t pbr_prev = 0, draws_prev = 0;
+-        if (g_pbr_draws != pbr_prev)
+-            logf("vitart: PBR em %llu de %llu desenhos nos últimos 10 s", (unsigned long long)(g_pbr_draws - pbr_prev),
+-                 (unsigned long long)(g_vk_draws - draws_prev));
+-        pbr_prev = g_pbr_draws, draws_prev = g_vk_draws;
+-        logf("vitart: PBR recusado: sem material %llu, blend %llu, sem variante %llu, sem perspectiva %llu",
+-             (unsigned long long)g_pbr_why[0], (unsigned long long)g_pbr_why[1], (unsigned long long)g_pbr_why[2],
+-             (unsigned long long)g_pbr_why[3]);
+-        for (auto &[b, n] : g_pbr_blends)
+-            if (n > 1000) logf("vitart:   blend recusado 0x%08x: %llu desenhos", b, (unsigned long long)n);
+-        g_pbr_blends.clear();
+-        g_pbr_why[0] = g_pbr_why[1] = g_pbr_why[2] = g_pbr_why[3] = 0;
+-        {
+-            uint32_t ps[6];
+-            gvk::post_stats(ps);
+-            logf("vitart: pós: %u aplicados, sem matriz %u, sem ponto do HUD %u, alvo da tela 0x%08x, último 3D %u, HUD em %u",
+-                 ps[0], ps[1], ps[2], ps[3], ps[4], ps[5]);
+-            float fv[4];
+-            gvk::post_focus_values(fv);
+-            logf("vitart: pós: foco %.3f, alvo %.3f, profundidade mín %.7f máx %.7f", fv[0], fv[1], fv[2], fv[3]);
++        if (frames > 300) {
++            const gvk::Stats t = gvk::take_stats();
++            const double n = wframes ? wframes * 1e6 : 1e6;
++            logf("perf: %.1f pictures/s, %u over 25 ms (worst %.0f ms) | Render %.1f ms: draws %.1f (index %.1f, vertices %.1f, textures %.1f, queue %.1f), "
++                 "present %.1f | recorder: copies %.1f, GPU wait %.1f | %.0f draws, %u textures",
++                 wframes / std::chrono::duration<double>(now - window).count(), slow, worst, (g_t_draw + g_t_present) / n, g_t_draw / n, g_t_idx / n,
++                 g_t_attr / n, g_t_tex / n, g_t_gvk / n, g_t_present / n, t.ring_ns / n, t.wait_ns / n, t.draws / (n / 1e6), t.uploads);
++            prev = gvk::peek_stats();
+         }
++        g_t_draw = g_t_present = g_t_idx = g_t_attr = g_t_tex = g_t_gvk = 0;
+         window = now, slow = 0, worst = 0, wframes = 0;
+     }
+ }
+@@ -2050,7 +2169,11 @@ void gxm_present(uint32_t fb) {
+     // cena remasterizada: o quadro dela vai para a tela no lugar do alvo (e para a captura também)
+     const uint8_t *vf = nullptr;
+     uint32_t vw = 0, vh = 0;
++#ifdef __SWITCH__
++    const bool vid = false; // no HD movies here: the search for the movie's state in the game's memory is not needed
++#else
+     const bool vid = video_hd_frame(video_bink_frame(), vf, vw, vh);
++#endif
+     const bool ab_dump = ab_left > 0 && --ab_left == 0;
+     if (ab_dump) g_pbr_ab_off = false, gvk::set_post_bypass(false);
+     if (++frame == dump_at || ab_dump || (dump_at && frame % (dump_at < 300 ? dump_at : 300) == 0)) {
+@@ -2083,20 +2206,6 @@ void gxm_present(uint32_t fb) {
+     if (census() && frame % 600 == 0) {
+         for (auto &[k, n] : g_census) logf("vitart: censo: %s: %llu", k.c_str(), (unsigned long long)n);
+     }
+-    if (frame % 120 == 0) {
+-        logf("vitart: tempo por quadro (média de 120): vk_draw %.1f ms (gvk::draw %.1f ms), apresentar %.1f ms",
+-             g_t_draw.exchange(0) / 120e6, g_t_gvk.exchange(0) / 120e6, g_t_present.exchange(0) / 120e6);
+-        logf("vitart:   hle por quadro: índices %.1f ms, atributos %.1f ms, estado+texturas %.1f ms",
+-             g_t_idx.exchange(0) / 120e6, g_t_attr.exchange(0) / 120e6, g_t_tex.exchange(0) / 120e6);
+-        const gvk::Stats s = gvk::take_stats();
+-        logf("vitart:   gvk por quadro: espera %.1f ms, GPU %.1f ms, imagens %.1f ms, pipelines %.1f ms, anel %.1f ms, "
+-             "descritores %.1f ms; %.1f envios, %.1f desenhos, %.1f cópias de alvo, %.1f texturas, %u pipelines novos; "
+-             "%.1f passadas, %.1f barreiras, %.1f leituras diretas de alvo, %.1f limpezas na passada; apresentação: imagem %.1f ms, anterior %.1f ms, entrega %.1f ms; "
+-             "anel %.2f MB copiados, %.2f MB reaproveitados",
+-             s.wait_ns / 120e6, s.gpu_ns / 120e6, s.alloc_ns / 120e6, s.pipe_ns / 120e6, s.ring_ns / 120e6,
+-             s.desc_ns / 120e6, s.submits / 120.0, s.draws / 120.0, s.snapshots / 120.0, s.uploads / 120.0, s.pipes, s.passes / 120.0, s.barriers / 120.0, s.direct_reads / 120.0, s.clears_in_pass / 120.0,
+-             s.acquire_ns / 120e6, s.pfence_ns / 120e6, s.qpresent_ns / 120e6, s.ring_bytes / 120e6, s.reused_bytes / 120e6);
+-    }
+     if (gvk::window_closed()) {
+         logf("vitart: janela fechada (%llu desenhos Vulkan, %llu sem shader, %llu de texto em 4:3)", (unsigned long long)g_vk_draws,
+              (unsigned long long)g_vk_skipped, (unsigned long long)g_text_draws);
+@@ -2270,8 +2379,11 @@ VT_HLE(sceGxmShaderPatcherRegisterProgram) {
+     // para spv/miss já aqui, então uma passagem pelo boot colhe o conjunto inteiro de shaders.
+     if (fresh && vk_on()) {
+         const std::lock_guard<std::mutex> lock(g_vk_mutex);
+-        g_spv.erase(prog); // endereço reaproveitado por outro programa
+-#ifdef __ANDROID__
++        if (g_spv.erase(prog)) g_spv_gen++; // endereço reaproveitado por outro programa
++#ifdef __SWITCH__
++        // found by its hash at the first draw (microseconds): a shader file has thousands and the game uses a few dozen
++        if (false)
++#elif defined(__ANDROID__)
+         // sem o pacote ainda (primeira abertura, ele está sendo montado): fica para o 1º desenho, em vez de abrir
+         // milhares de arquivos aqui e travar o carregamento da fase
+         if (g_pacote_pronto)
+@@ -2308,6 +2420,7 @@ VT_HLE(sceGxmShaderPatcherCreateVertexProgram) {
+         if (arg(ctx, 4)) vp->streams.assign(ptr<uint8_t>(arg(ctx, 4)), ptr<uint8_t>(arg(ctx, 4)) + 4 * stream_count);
+         h = new_object(0x20, "gxm:vertex-program");
+         wr32(h, vp->program);
++        if (g_vprogs.count(h)) g_prog_reused = true;
+         g_vprogs[h] = vp;
+     }
+     wr32(out, h);
+@@ -2332,6 +2445,7 @@ VT_HLE(sceGxmShaderPatcherCreateFragmentProgram) {
+         fp->vertex_program = f[3];
+         h = new_object(0x20, "gxm:fragment-program");
+         wr32(h, fp->program);
++        if (g_fprogs.count(h)) g_prog_reused = true;
+         g_fprogs[h] = fp;
+     }
+     wr32(out, h);
+diff --git a/runtime/vitart/hle_io.cpp b/runtime/vitart/hle_io.cpp
+index 74293b3..4392519 100644
+--- a/runtime/vitart/hle_io.cpp
++++ b/runtime/vitart/hle_io.cpp
+@@ -2,6 +2,19 @@
+ // Dispositivos do Vita -> pastas do PC: app0: = diretório do app; ux0:, savedata0:, addcont0: e
+ // afins ficam sob o diretório de dados (--data).
+ #include "vitart.h"
++#include "spike.h"
++#ifdef __SWITCH__
++#include "nx_ram.h"
++#endif
++#ifdef __SWITCH__
++extern "C" ssize_t nx_read(int, void *, size_t);
++extern "C" ssize_t nx_write(int, const void *, size_t);
++#define NX_READ nx_read
++#define NX_WRITE nx_write
++#else
++#define NX_READ _read
++#define NX_WRITE _write
++#endif
+ #include "video_hd.h"
+ #include <thread>
+ 
+@@ -94,14 +107,17 @@ static std::string app_case_path(const std::string &rest) {
+ #endif
+ }
+ 
++bool writes_wait(int ms); // hle_sys.cpp
+ static std::string host_path(const std::string &p) {
+     const size_t colon = p.find(':');
+     std::string dev = colon == std::string::npos ? "" : p.substr(0, colon);
+     std::string rest = colon == std::string::npos ? p : p.substr(colon + 1);
+     while (!rest.empty() && (rest[0] == '/' || rest[0] == '\\'))
+         rest.erase(0, 1);
++    for (size_t i; (i = rest.find("//")) != std::string::npos;) rest.erase(i, 1); // "GOW1//MASTER.BIN", "exec///_movies"
+     if (dev == "app0" || dev.empty())
+         return app_case_path(rest);
++    if (dev == "savedata0") writes_wait(20000); // a save still being written ends first
+     return data_path() + "/" + dev + "/" + rest;
+ }
+ 
+@@ -597,6 +613,8 @@ static uint32_t hbink_find(uint32_t w, uint32_t h, uint32_t frames) {
+         if (mi.State == MEM_COMMIT && !(mi.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+             for (uint8_t *q = (uint8_t *)(((uintptr_t)p + 3) & ~(uintptr_t)3); q + 20 <= end; q += 4) {
+                 uint32_t v[5];
++                std::memcpy(v, q, 4);
++                if (v[0] != w) continue;
+                 std::memcpy(v, q, 20);
+                 if (hbink_matches(v, w, h, frames)) return (uint32_t)(q - base);
+             }
+@@ -619,7 +637,7 @@ int64_t video_bink_frame() {
+         g_hbink_async = 0;
+     }
+     if (now_ms() - g_video_read_ms > 500 || g_hbink_busy.exchange(true)) return -1;
+-    std::thread([gen, w, h, frames] {
++    vt::spawn_detached([gen, w, h, frames] {
+         const auto t0 = std::chrono::steady_clock::now();
+         const uint32_t a = hbink_find(w, h, frames);
+         static int logged = 0;
+@@ -629,7 +647,7 @@ int64_t video_bink_frame() {
+         if (a) g_hbink_async = a, g_hbink_async_gen = gen;
+         std::this_thread::sleep_for(std::chrono::milliseconds(a ? 0 : 200));
+         g_hbink_busy = false;
+-    }).detach();
++    });
+     return -1;
+ }
+ 
+@@ -657,8 +675,24 @@ void video_skip_tick() {
+         std::memcpy(v, ptr<uint8_t>(g_hbink), 20);
+         if (hbink_matches(v, w, h, frames)) at = g_hbink;
+     }
+-    if (!at) at = hbink_find(w, h, frames);
+-    if (!at) return; // ainda não criado: tenta de novo daqui a pouco
++    if (!at) { // the search takes tenths of a second: on a thread of its own, this one is the game's
++        static std::atomic<bool> busy{false};
++        static std::atomic<uint32_t> found{0}, found_gen{0};
++        const uint32_t gen = g_video_gen;
++        if (uint32_t a = found_gen == gen ? found.load() : 0; a) {
++            uint32_t v[5];
++            std::memcpy(v, ptr<uint8_t>(a), 20);
++            if (hbink_matches(v, w, h, frames)) at = a;
++        }
++        if (!at) {
++            if (!busy.exchange(true))
++                vt::spawn_detached([w, h, frames, gen] {
++                    if (const uint32_t a = hbink_find(w, h, frames)) found_gen = 0, found = a, found_gen = gen;
++                    busy = false;
++                }, "movie skip");
++            return;
++        }
++    }
+     g_hbink = at, g_hbink_gen = g_video_gen;
+     uint32_t v[5];
+     std::memcpy(v, ptr<uint8_t>(at), 20);
+@@ -693,7 +727,15 @@ static void fill_stat(uint32_t st, const fs::path &p) {
+     }
+ }
+ 
++// time the game's own thread (and the drawing one) spends on files: for the hitch lines of the log
++struct Spent {
++    bool on;
++    std::chrono::steady_clock::time_point t0;
++    Spent() : on(current() && (current()->name == "main" || current()->name == "Render" || current()->id == 1)), t0(std::chrono::steady_clock::now()) {}
++    ~Spent() { if (on) spike::add(spike::file, (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count()); }
++};
+ VT_HLE(sceIoOpen) {
++    const Spent spent;
+     const std::string path = gstr(arg(ctx, 0));
+     const uint32_t flags = arg(ctx, 1);
+     if (skipped_video(path)) {
+@@ -721,6 +763,9 @@ VT_HLE(sceIoOpen) {
+     const uint32_t vfd = g_next_fd++;
+     g_files[vfd].fd = fd;
+     g_files[vfd].path = path;
++#ifdef __SWITCH__
++    if (acc == 1) nxp::ram::attach(fd, hp);
++#endif
+     g_files[vfd].video = is_video(path);
+     if (acc == 1) g_files[vfd].patch = psarc_patch(hp);
+     if (g_files[vfd].video) {
+@@ -761,9 +806,13 @@ static bool video_cut(uint32_t vfd) {
+ }
+ 
+ VT_HLE(sceIoClose) {
++    const Spent spent;
+     const std::lock_guard<std::mutex> lock(g_files_mutex);
+     auto it = g_files.find(arg(ctx, 0));
+     if (it == g_files.end()) return ret(ctx, SCE_ERROR_ERRNO_EBADF);
++#ifdef __SWITCH__
++    nxp::ram::detach(it->second.fd);
++#endif
+     _close(it->second.fd);
+     if (it->second.video && g_video_open && !--g_video_open) video_hd_close();
+     g_files.erase(it);
+@@ -772,6 +821,10 @@ VT_HLE(sceIoClose) {
+ // Leitura/escrita posicional atômica (várias threads do jogo usam o mesmo descritor).
+ static int pio(int fd, uint32_t buf, uint32_t n, int64_t off, bool write) {
+     commit_range(buf, n);
++#ifdef __SWITCH__
++    if (!write && nxp::ram::has(fd))
++        if (const ssize_t r = nxp::ram::read(fd, ptr<void>(buf), n, off); r >= 0) return (int)r;
++#endif
+ #ifndef _WIN32
+     const ssize_t r = write ? pwrite(fd, ptr<void>(buf), n, off) : pread(fd, ptr<void>(buf), n, off);
+     if (r < 0) {
+@@ -865,6 +918,7 @@ static std::shared_ptr<PsarcPatch> file_patch(uint32_t vfd, int64_t **pos) {
+ }
+ 
+ VT_HLE(sceIoRead) {
++    const Spent spent;
+     const int fd = host_fd(arg(ctx, 0));
+     if (fd < 0) return ret(ctx, SCE_ERROR_ERRNO_EBADF);
+     if (video_cut(arg(ctx, 0))) return ret(ctx, 0);
+@@ -875,11 +929,21 @@ VT_HLE(sceIoRead) {
+         return ret(ctx, n < 0 ? SCE_ERROR_ERRNO_EBADF : (uint32_t)n);
+     }
+     commit_range(arg(ctx, 1), arg(ctx, 2));
+-    const int n = _read(fd, ptr<void>(arg(ctx, 1)), arg(ctx, 2));
++#ifdef __SWITCH__
++    if (nxp::ram::has(fd)) {
++        const int64_t at = _lseeki64(fd, 0, SEEK_CUR);
++        if (const ssize_t r = nxp::ram::read(fd, ptr<void>(arg(ctx, 1)), arg(ctx, 2), at); r >= 0) {
++            _lseeki64(fd, at + r, SEEK_SET);
++            return ret(ctx, (uint32_t)r);
++        }
++    }
++#endif
++    const int n = (int)NX_READ(fd, ptr<void>(arg(ctx, 1)), arg(ctx, 2));
+     ret(ctx, n < 0 ? SCE_ERROR_ERRNO_EBADF : (uint32_t)n);
+ }
+ void ngs_voice_pressure(); // hle_ngs.cpp: vozes do NGS presas
+ VT_HLE(sceIoWrite) {
++    const Spent spent;
+     const int fd = host_fd(arg(ctx, 0));
+     if (fd < 0) return ret(ctx, SCE_ERROR_ERRNO_EBADF);
+     if (fd == 1 || fd == 2) {
+@@ -890,7 +954,7 @@ VT_HLE(sceIoWrite) {
+         return ret(ctx, arg(ctx, 2));
+     }
+     commit_range(arg(ctx, 1), arg(ctx, 2));
+-    const int n = _write(fd, ptr<void>(arg(ctx, 1)), arg(ctx, 2));
++    const int n = (int)NX_WRITE(fd, ptr<void>(arg(ctx, 1)), arg(ctx, 2));
+     ret(ctx, n < 0 ? SCE_ERROR_ERRNO_EBADF : (uint32_t)n);
+ }
+ VT_HLE(sceIoLseek) {
+@@ -908,6 +972,7 @@ VT_HLE(sceIoLseek) {
+     ret64(ctx, (uint64_t)_lseeki64(fd, off, whence));
+ }
+ VT_HLE(sceIoPread) {
++    const Spent spent;
+     // (fd, buf, nbyte, SceOff offset na pilha [sp], alinhado a 8)
+     const int fd = host_fd(arg(ctx, 0));
+     if (fd < 0) return ret(ctx, SCE_ERROR_ERRNO_EBADF);
+@@ -922,6 +987,7 @@ VT_HLE(sceIoPread) {
+     ret(ctx, n < 0 ? SCE_ERROR_ERRNO_EBADF : (uint32_t)n);
+ }
+ VT_HLE(sceIoPwrite) {
++    const Spent spent;
+     const int fd = host_fd(arg(ctx, 0));
+     if (fd < 0) return ret(ctx, SCE_ERROR_ERRNO_EBADF);
+     const int64_t off = (int64_t)((uint64_t)arg(ctx, 4) | ((uint64_t)arg(ctx, 5) << 32));
+@@ -934,6 +1000,7 @@ VT_HLE(sceIoDevctl) { ret(ctx, 0); }
+ VT_HLE(sceIoIoctl) { ret(ctx, 0); }
+ VT_HLE(sceIoChstat) { ret(ctx, 0); }
+ VT_HLE(sceIoGetstat) {
++    const Spent spent;
+     if (skipped_video(gstr(arg(ctx, 0)))) return ret(ctx, SCE_ERROR_ERRNO_ENOENT);
+     const fs::path p = host_path(gstr(arg(ctx, 0)));
+     std::error_code ec;
+diff --git a/runtime/vitart/hle_ngs.cpp b/runtime/vitart/hle_ngs.cpp
+index 3133194..aac8405 100644
+--- a/runtime/vitart/hle_ngs.cpp
++++ b/runtime/vitart/hle_ngs.cpp
+@@ -439,7 +439,7 @@ static std::shared_ptr<Pcm> pcm_of(uint32_t fi) {
+     auto it = g_cache.find(fi);
+     if (it != g_cache.end()) return it->second;
+     if (g_loading.insert(fi).second)
+-        std::thread([fi] {
++        vt::spawn_detached([fi] {
+             auto pcm = load_pcm(fi);
+             std::lock_guard<std::mutex> l(g_cache_m);
+             g_loading.erase(fi);
+@@ -452,7 +452,7 @@ static std::shared_ptr<Pcm> pcm_of(uint32_t fi) {
+                 if (old != g_cache.end()) g_cache_bytes -= old->second->s.size() * sizeof(int16_t), g_cache.erase(old);
+                 g_lru.pop_front();
+             }
+-        }).detach();
++        });
+     return nullptr;
+ }
+ 
+diff --git a/runtime/vitart/hle_sys.cpp b/runtime/vitart/hle_sys.cpp
+index 3ccad5b..66ffe21 100644
+--- a/runtime/vitart/hle_sys.cpp
++++ b/runtime/vitart/hle_sys.cpp
+@@ -2,6 +2,11 @@
+ // entrada (SceCtrl, SceTouch, SceMotion), exibição, relógio (SceRtc, libc), tubos de mensagem, Fios
+ // overlays, NP, troféus, AppUtil e diálogos comuns. Assinaturas e layouts das estruturas: vita-headers.
+ #include "vitart.h"
++#include "spike.h"
++#include <condition_variable>
++#include <deque>
++#include <functional>
++#include <memory>
+ #include "host_input.h"
+ #include "input_map.h"
+ #include "host_audio.h"
+@@ -192,7 +197,9 @@ static KbmInput keyboard_mouse() {
+ // Ícones dos botões pelo último controle usado: 1 = teclado/mouse (começo, sem controle), 0 = controle da Sony
+ // (PlayStation), 2 = controle XInput (Xbox). Um DualShock lido pelo HID e também emulado como XInput (DS4Windows)
+ // fica com os do PlayStation.
+-#ifdef __ANDROID__
++#if defined(__SWITCH__)
++static std::atomic<int> g_icon_mode{3}; // Nintendo buttons
++#elif defined(__ANDROID__)
+ static std::atomic<int> g_icon_mode{0}; // celular: começa com os botões do PlayStation (a tela e o controle)
+ #else
+ static std::atomic<int> g_icon_mode{1};
+@@ -428,6 +435,19 @@ static void wait_frame(uint32_t vblanks) {
+     // menu principal (anima por quadro, não pelo tempo): ritmo do jogo original
+     if (fps > 60 && ((g_fixed_step_addr && rd32(g_fixed_step_addr) == 1) || g_in_menu)) fps = 0, vblanks = 1;
+     if (fps == UINT32_MAX) return; // VSync desligado: sem limite de quadros
++#ifdef __SWITCH__
++    // The display sets the pace: each picture stays for 1 or 2 refreshes (gxm_dk.cpp) and the renderer lets the game be
++    // one picture ahead, so this clock only has to run slightly faster than the screen.
++    if (fps <= 60) {
++        const uint32_t v = vblanks ? vblanks : 1;
++        gvk::set_swap_interval(v);
++        const auto step = std::chrono::microseconds(16500) * v;
++        const auto t = clk::now(), due = last + step;
++        if (last.time_since_epoch().count() && t < due) std::this_thread::sleep_until(due), last = due;
++        else last = t;
++        return;
++    }
++#endif
+     const auto interval = fps > 60 ? std::chrono::duration_cast<clk::duration>(std::chrono::duration<double>(1.0 / fps))
+                                    : std::chrono::duration_cast<clk::duration>(VBLANK * (vblanks ? vblanks : 1));
+     const auto now = clk::now();
+@@ -700,6 +720,7 @@ struct TrophySet {
+     std::vector<Trophy> list;
+     std::set<int> unlocked;
+ };
++void write_later(std::function<void()> fn); // below, with the saved games
+ static std::mutex g_trophy_mutex;
+ static std::map<uint32_t, TrophySet> g_trophy_sets; // contexto -> conjunto
+ 
+@@ -753,7 +774,7 @@ static void trophy_load(TrophySet &ts) {
+     }
+     logf("vitart: troféus %s: %zu no jogo, %zu já desbloqueados", ts.comm.c_str(), ts.list.size(), ts.unlocked.size());
+ }
+-static void trophy_save(const TrophySet &ts) {
++static void trophy_write(const TrophySet &ts) {
+     const std::string dir = data_path() + "/trophy/" + ts.comm;
+     std::error_code ec;
+     std::filesystem::create_directories(dir, ec);
+@@ -762,6 +783,7 @@ static void trophy_save(const TrophySet &ts) {
+         fclose(u);
+     }
+ }
++static void trophy_save(const TrophySet &ts) { write_later([ts] { trophy_write(ts); }); }
+ // Arquivo de dentro do TROPHY.TRP (ícones TROPnnn.PNG).
+ static std::vector<uint8_t> trp_entry(const std::string &comm, const std::string &name) {
+     std::vector<uint8_t> out;
+@@ -799,6 +821,7 @@ static void trophy_announce(const TrophySet &ts, int id) {
+ #ifndef __ANDROID__ // no celular isso virava um aviso de texto repetido por baixo do aviso de verdade
+     gvk::notify(std::string("Troféu desbloqueado (") + kind + "): " + name + " — " + detail); // título da janela
+ #endif
++    write_later([ts, id, name, detail] { // the picture comes from the card: not on the game's thread
+     gvk::TrophyBanner b;
+     char icon[16];
+     std::snprintf(icon, sizeof icon, "TROP%03d.PNG", id);
+@@ -812,6 +835,7 @@ static void trophy_announce(const TrophySet &ts, int id) {
+                                                ? "/platinum.wav" : "/trophy.wav");
+     if (std::filesystem::exists(wav)) b.sound = wav;
+     gvk::notify_trophy(b);
++    });
+ }
+ 
+ VT_HLE(sceNpTrophyCreateContext) {
+@@ -978,56 +1002,102 @@ VT_HLE(sceAppUtilSaveDataDataRemove) {
+     }
+     ret(ctx, SCE_OK);
+ }
++// Writing to the card can take tenths of a second: the game gets its answer at once and the data (a copy) is written by
++// another thread, in order. Whoever looks at a saved file waits for the writing to end (host_path), and so does the exit.
++namespace later {
++static std::mutex m;
++static std::condition_variable cv, cv_done;
++static std::deque<std::function<void()>> q;
++static bool running = false, busy = false;
++static thread_local bool inside = false;
++}
++void write_later(std::function<void()> fn) {
++    const std::lock_guard<std::mutex> l(later::m);
++    later::q.push_back(std::move(fn));
++    if (!later::running) {
++        later::running = true;
++        spawn_detached([] {
++            later::inside = true;
++            std::unique_lock<std::mutex> l(later::m);
++            for (;;) {
++                later::cv.wait(l, [] { return !later::q.empty(); });
++                auto f = std::move(later::q.front());
++                later::q.pop_front(), later::busy = true;
++                l.unlock();
++                f(), f = nullptr;
++                l.lock();
++                later::busy = false;
++                if (later::q.empty()) later::cv_done.notify_all();
++            }
++        }, "card writes");
++    }
++    later::cv.notify_one();
++}
++bool writes_wait(int ms) {
++    if (later::inside) return true;
++    std::unique_lock<std::mutex> l(later::m);
++    return later::cv_done.wait_for(l, std::chrono::milliseconds(ms), [] { return later::q.empty() && !later::busy; });
++}
+ VT_HLE(sceAppUtilSaveDataDataSave) {
+     // (SceAppUtilSaveDataFileSlot *slot {id, slotParam*}, SceAppUtilSaveDataFile *files, fileNum, mountPoint,
+-    //  SceSize *requiredSizeKB). Arquivo: {filePath, buf, bufSize, _, offset (64 bits em +16), mode em +24}.
+-    // Modo 0 escreve em offset sem truncar, 1 trunca antes, 2 cria diretório.
++    //  SceSize *requiredSizeKB). File: {filePath, buf, bufSize, _, offset (64 bits at +16), mode at +24}.
++    // Mode 0 writes at the offset, 1 empties the file first, 2 makes a folder.
++    const spike::Timer spent(spike::save);
+     const uint32_t slot = arg(ctx, 0), files = arg(ctx, 1), n = arg(ctx, 2);
+-    std::error_code ec;
++    struct Part { std::string path; std::vector<uint8_t> data; uint32_t mode; uint64_t off; };
++    struct Job { std::vector<Part> parts; bool slot = false; uint32_t slot_id = 0; std::vector<uint8_t> param; };
++    auto job = std::make_shared<Job>();
+     uint64_t total = 0;
+     for (uint32_t i = 0; files && i < n; i++) {
+-        const uint32_t it = files + 0x40 * i;
+-        const std::string p = vita_host_path(std::string("savedata0:") + gstr(rd32(it)));
+-        const uint32_t buf = rd32(it + 4), size = rd32(it + 8), mode = rd32(it + 24);
+-        const uint64_t off = (uint64_t)rd32(it + 16) | (uint64_t)rd32(it + 20) << 32;
+-        if (mode == 2) {
+-            std::filesystem::create_directories(p, ec);
+-            continue;
+-        }
+-        std::filesystem::create_directories(std::filesystem::path(p).parent_path(), ec);
+-        FILE *f = mode == 1 ? fopen(p.c_str(), "wb") : fopen(p.c_str(), "r+b");
+-        if (!f) f = fopen(p.c_str(), "w+b");
+-        if (!f) {
+-            logf("vitart: save: não abriu %s", p.c_str());
+-            return ret(ctx, 0x80100602u);
+-        }
+-        if (buf && size) {
+-            _fseeki64(f, (long long)off, SEEK_SET);
+-            fwrite(ptr<void>(buf), 1, size, f);
+-        }
+-        fclose(f);
+-        total += size;
+-        logf("vitart: save: %s (%u bytes em +%llu)", p.c_str(), size, (unsigned long long)off);
++        const uint32_t it = files + 0x40 * i, buf = rd32(it + 4), size = rd32(it + 8);
++        Part p{gstr(rd32(it)), {}, rd32(it + 24), (uint64_t)rd32(it + 16) | (uint64_t)rd32(it + 20) << 32};
++        if (p.mode != 2 && buf && size) p.data.assign(ptr<uint8_t>(buf), ptr<uint8_t>(buf) + size), total += size;
++        job->parts.push_back(std::move(p));
+     }
+     if (slot && rd32(slot + 4)) {
+-        std::vector<uint8_t> b(kSlotParamSize);
+-        std::memcpy(b.data(), ptr<void>(rd32(slot + 4)), b.size());
+-        std::memset(b.data(), 0, 4); // status: disponível
++        job->slot = true, job->slot_id = rd32(slot);
++        job->param.assign(ptr<uint8_t>(rd32(slot + 4)), ptr<uint8_t>(rd32(slot + 4)) + kSlotParamSize);
++        std::memset(job->param.data(), 0, 4); // status: available
+         const uint32_t kb = (uint32_t)((total + 1023) / 1024);
+-        std::memcpy(b.data() + 0x308, &kb, 4); // sizeKB
++        std::memcpy(job->param.data() + 0x308, &kb, 4);
+         const std::time_t now = std::time(nullptr);
+         std::tm t{};
+         localtime_s(&t, &now);
+         const uint16_t dt[6] = {(uint16_t)(t.tm_year + 1900), (uint16_t)(t.tm_mon + 1), (uint16_t)t.tm_mday,
+                                 (uint16_t)t.tm_hour, (uint16_t)t.tm_min, (uint16_t)t.tm_sec};
+-        std::memcpy(b.data() + 0x30C, dt, sizeof dt); // modifiedTime
+-        const std::string sf = slot_file(rd32(slot));
++        std::memcpy(job->param.data() + 0x30C, dt, sizeof dt); // modifiedTime
++    }
++    write_later([job] {
++        std::error_code ec;
++        for (const Part &w : job->parts) {
++            const std::string p = vita_host_path("savedata0:" + w.path);
++            if (w.mode == 2) {
++                std::filesystem::create_directories(p, ec);
++                continue;
++            }
++            std::filesystem::create_directories(std::filesystem::path(p).parent_path(), ec);
++            FILE *f = w.mode == 1 ? fopen(p.c_str(), "wb") : fopen(p.c_str(), "r+b");
++            if (!f) f = fopen(p.c_str(), "w+b");
++            if (!f) {
++                logf("save: could not open %s", p.c_str());
++                return;
++            }
++            bool ok = true;
++            if (!w.data.empty()) {
++                _fseeki64(f, (long long)w.off, SEEK_SET);
++                ok = fwrite(w.data.data(), 1, w.data.size(), f) == w.data.size();
++            }
++            ok = fclose(f) == 0 && ok;
++            logf("save: %s, %zu bytes at %llu%s", p.c_str(), w.data.size(), (unsigned long long)w.off, ok ? "" : " NOT COMPLETE (card full?)");
++        }
++        if (!job->slot) return;
++        const std::string sf = slot_file(job->slot_id);
+         std::filesystem::create_directories(std::filesystem::path(sf).parent_path(), ec);
+         if (FILE *f = fopen(sf.c_str(), "wb")) {
+-            fwrite(b.data(), 1, b.size(), f);
++            fwrite(job->param.data(), 1, job->param.size(), f);
+             fclose(f);
+         }
+-    }
++    });
+     if (arg(ctx, 4)) wr32(arg(ctx, 4), 0);
+     ret(ctx, SCE_OK);
+ }
+diff --git a/runtime/vitart/pbr.cpp b/runtime/vitart/pbr.cpp
+index da7cb19..29e331f 100644
+--- a/runtime/vitart/pbr.cpp
++++ b/runtime/vitart/pbr.cpp
+@@ -256,7 +256,7 @@ void start(uint64_t key, Slot &s) {
+     s.job = job;
+     const Files files = g_index[key];
+     const bool flip = g_cfg.normal_opengl;
+-    std::thread([job, files, flip, key] {
++    vt::spawn_detached([job, files, flip, key] {
+         {
+             std::unique_lock<std::mutex> l(g_sem_mutex);
+             g_sem_cv.wait(l, [] { return g_running < 2; });
+@@ -286,7 +286,7 @@ void start(uint64_t key, Slot &s) {
+         }
+         g_sem_cv.notify_one();
+         job->done = true;
+-    }).detach();
++    });
+ }
+ 
+ // Última luz real vista (desenho com g_LightDir) para os desenhos do cenário, que não têm luz própria.
+diff --git a/runtime/vitart/plat.h b/runtime/vitart/plat.h
+index 2f70669..7467623 100644
+--- a/runtime/vitart/plat.h
++++ b/runtime/vitart/plat.h
+@@ -50,7 +50,7 @@ enum : int {
+ 
+ // nanossegundos pelo contador da CPU: o steady_clock do Android passa pelo clock_gettime, e os temporizadores
+ // do renderizador chamam isso milhares de vezes por quadro
+-#if defined(__aarch64__)
++#if defined(__aarch64__) && !defined(__SWITCH__)
+ inline unsigned long long vt_now_ns() {
+     unsigned long long c, f;
+     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(c));
+diff --git a/runtime/vitart/vitart.h b/runtime/vitart/vitart.h
+index b1aab93..a73309a 100644
+--- a/runtime/vitart/vitart.h
++++ b/runtime/vitart/vitart.h
+@@ -124,3 +124,14 @@ void high_res_timer();
+ std::string data_path(); // raiz para ux0:data e afins
+ 
+ } // namespace vt
++
++#include <functional>
++#include <thread>
++namespace vt {
++void log_flush();
++#ifdef __SWITCH__
++void spawn_detached(std::function<void()> fn, const char *name = nullptr); // nx_main.cpp: 4 MB stacks, reused threads
++#else
++inline void spawn_detached(std::function<void()> fn, const char * = nullptr) { std::thread(std::move(fn)).detach(); }
++#endif
++}

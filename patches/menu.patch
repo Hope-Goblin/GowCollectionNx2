@@ -1,0 +1,227 @@
+diff --git a/tools/gow_menu_i18n.py b/tools/gow_menu_i18n.py
+index e78dffe..e9d63a5 100644
+--- a/tools/gow_menu_i18n.py
++++ b/tools/gow_menu_i18n.py
+@@ -27,7 +27,8 @@ TEXTOS = {
+         'Cheats': 'Trucos', 'Back': 'Volver', 'Mods': 'Mods', 'Apply': 'Aplicar',
+         'Off': 'No', 'On': 'Sí', 'Windowed': 'Ventana', 'Borderless': 'Sin Bordes', 'Press X': 'Pulsa X',
+         'Done': 'Hecho', 'Unavailable': 'No Disp.', 'Max FPS': 'FPS Máx.', 'Auto': 'Auto',
+-        'Quit to Desktop': 'Cerrar el Juego', 'Confirm': 'X Otra Vez', 'Exiting...': 'Saliendo...',
++        'Anti-aliasing': 'Antialiasing', 'Gameplay': 'Juego', 'Select': 'Elegir', 'Closing...': 'Cerrando...',
++        'Close Game': 'Cerrar el Juego', 'Confirm': 'Confirmar', 'Exiting...': 'Saliendo...',
+     },
+     'fr': {
+         'HD Textures': 'Textures HD', 'PS2 Audio': 'Audio PS2', 'Resolution': 'Résolution',
+@@ -38,7 +39,8 @@ TEXTOS = {
+         'Cheats': 'Triches', 'Back': 'Retour', 'Mods': 'Mods', 'Apply': 'Appliquer',
+         'Off': 'Non', 'On': 'Oui', 'Windowed': 'Fenêtré', 'Borderless': 'Sans Bordure',
+         'Press X': 'Valider', 'Done': 'Fait', 'Unavailable': 'Indispo.', 'Max FPS': 'FPS Max',
+-        'Quit to Desktop': 'Fermer le Jeu', 'Confirm': 'Confirmer', 'Exiting...': 'Fermeture...',
++        'Anti-aliasing': 'Anticrénelage', 'Gameplay': 'Jeu', 'Select': 'Valider', 'Closing...': 'Fermeture...',
++        'Close Game': 'Fermer le Jeu', 'Confirm': 'Confirmer', 'Exiting...': 'Fermeture...',
+         'Auto': 'Auto',
+     },
+     'it': {
+diff --git a/tools/gow_menu_mod.py b/tools/gow_menu_mod.py
+index e11b069..1a3eb78 100644
+--- a/tools/gow_menu_mod.py
++++ b/tools/gow_menu_mod.py
+@@ -37,11 +37,11 @@ import psarc_gxp as P  # noqa: E402
+ FIELDS = [('_level0/:VtEhp', 65536, 1), ('_level0/:VtRage', 32768, 1), ('_level0/:VtMp', 16384, 1), ('_level0/:VtHp', 8192, 1), ('_level0/:VtDsp', 4096, 1), ('_level0/:VtCnt', 2048, 1), ('_level0/:VtQte', 1024, 1),
+           ('_level0/:VtVsync', 512, 1), ('_level0/:VtFps', 128, 3), ('_level0/:VtRes', 16, 7),
+           ('_level0/:VtAud', 4, 3), ('_level0/:VtTex', 1, 3)]
+-RES_TEXT = {1: '1x  (960x544)', 2: '2x  (1920x1088)', 3: '3x  (2880x1632)', 4: '4x  (3840x2176)'}
++RES_TEXT = {1: 'Auto', 2: '1080p', 3: '1440p', 4: '4K'}
+ # proporção da tela (ultrawide): Auto = a da janela; o valor não cabe na palavra (24 bits cheios), vem pela
+ # consulta síncrona "aspq" como a página Mods (game_options.cpp)
+ ASP_TEXT = {1: 'Auto', 2: '16:9', 3: '16:10', 4: '21:9', 5: '32:9', 6: '4:3'}
+-FPS_TEXT = {1: '30 FPS', 2: '60 FPS', 3: 'Max FPS'}  # Max: taxa do monitor; VSync Off: sem limite (patch_gow*_dt.py)
++FPS_TEXT = {1: '30 FPS', 2: '60 FPS'}  # Max: taxa do monitor; VSync Off: sem limite (patch_gow*_dt.py)
+ # linha: (chave do fscommand, nome do clipe, rótulo, variável decodificada, variável do texto, tipo, textos)
+ LINES = {
+     'tex': ('VtTextures', 'HD Textures', '_level0/:VtTex', '_level0/:VtTexText', 'avail', None),
+@@ -51,7 +51,7 @@ LINES = {
+     'asp': ('VtAspect', 'Aspect Ratio', '_level0/:VtAsp', '_level0/:VtAspText', 'list', ASP_TEXT),
+     'vsync': ('VtVsync', 'VSync', '_level0/:VtVsync', '_level0/:VtVsyncText', 'toggle', {1: 'Off', 2: 'On'}),
+     'cnt': ('VtFpsCounter', 'FPS Counter', '_level0/:VtCnt', '_level0/:VtCntText', 'toggle', {1: 'Off', 2: 'On'}),
+-    'dsp': ('VtDisplayMode', 'Display Mode', '_level0/:VtDsp', '_level0/:VtDspText', 'toggle', {1: 'Windowed', 2: 'Borderless'}),
++    'dsp': ('VtDisplayMode', 'Anti-aliasing', '_level0/:VtDsp', '_level0/:VtDspText', 'toggle', {1: 'Off', 2: 'On'}),
+     'qte': ('VtAutoQte', 'Auto QTE', '_level0/:VtQte', '_level0/:VtQteText', 'toggle', {1: 'Off', 2: 'On'}),
+     # barras de vida dos inimigos (games/gow/enemy_hp.cpp); só o GoW2 tem
+     'ehp': ('VtEnemyHp', 'Enemy Health', '_level0/:VtEhp', '_level0/:VtEhpText', 'toggle', {1: 'Off', 2: 'On'}),
+@@ -60,21 +60,21 @@ LINES = {
+     'mp': ('VtInfMagic', 'Infinite Magic', '_level0/:VtMp', '_level0/:VtMpText', 'toggle', {1: 'Off', 2: 'On'}),
+     'rage': ('VtInfRage', 'Infinite Rage', '_level0/:VtRage', '_level0/:VtRageText', 'toggle', {1: 'Off', 2: 'On'}),
+     'trophy': ('VtTrophies', 'Unlock Trophies', '_level0/:VtTrophy', '_level0/:VtTrophyText', 'action',
+-               {1: 'Press X', 2: 'Done'}),
++               {1: 'Select', 2: 'Done'}),
+     # submenus: X entra na página (o número), Back volta à principal. Uma página mostra só as linhas dela (setprop
+     # _visible, a propriedade 7, como o próprio GoW2 faz com o HUD)
+     'cat_gfx': ('VtCatGraphics', 'Graphics', '_level0/:VtCatG', '_level0/:VtCatGText', 'submenu', 1),
+-    'cat_game': ('VtCatGame', 'Audio & Gameplay', '_level0/:VtCatA', '_level0/:VtCatAText', 'submenu', 2),
++    'cat_game': ('VtCatGame', 'Gameplay', '_level0/:VtCatA', '_level0/:VtCatAText', 'submenu', 2),
+     'cat_cheat': ('VtCatCheats', 'Cheats', '_level0/:VtCatC', '_level0/:VtCatCText', 'submenu', 3),
+     'back': ('VtBack', 'Back', '_level0/:VtBackV', '_level0/:VtBackText', 'back', None),
+     # carregador de mods (runtime/vitart/hle_io.cpp, docs/modding/README.md): a página Mods ganha uma linha por mod
+     # instalado (moda..modp, criadas em configure a partir de mods/modlist.tsv) e o "Apply"
+     'cat_mods': ('VtCatMods', 'Mods', '_level0/:VtCatM', '_level0/:VtCatMText', 'submenu', 4),
+     'restart': ('VtRestart', 'Apply', '_level0/:VtRestart', '_level0/:VtRestartText', 'action',
+-                {1: 'Press X', 2: 'Done'}),
++                {1: 'Select', 2: 'Done'}),
+     # fechar o jogo (game_options.cpp, "quit"): o 1º X pede confirmação ("Confirm"), o 2º fecha
+-    'quit': ('VtQuit', 'Quit to Desktop', '_level0/:VtQuit', '_level0/:VtQuitText', 'confirm',
+-             {1: 'Press X', 2: 'Confirm', 3: 'Exiting...'}),
++    'quit': ('VtQuit', 'Close Game', '_level0/:VtQuit', '_level0/:VtQuitText', 'confirm',
++             {1: 'Select', 2: 'Confirm', 3: 'Closing...'}),
+ }
+ MODS = []  # nomes dos mods da página Mods (configure)
+ LINES_EN = dict(LINES)  # os textos em inglês; configure traduz para LANG
+@@ -93,7 +93,7 @@ GAMES = {
+         new=[(5, 'tex'), (6, 'aud'), (7, 'res'), (8, 'fps'), (11, 'vsync'), (9, 'cnt'), (10, 'dsp'), (12, 'qte'),
+              (13, 'hp'), (14, 'mp'), (15, 'rage'), (16, 'trophy'), (17, 'cat_gfx'), (18, 'cat_game'), (19, 'cat_cheat'),
+              (20, 'back'), (21, 'asp'), (22, 'quit')],
+-        pages={0: [1, 2, 17, 18, 19, 3, 22, 4], 1: [5, 7, 21, 8, 11, 9, 10, 20], 2: [6, 12, 20], 3: [13, 14, 15, 16, 20]},
++        pages={0: [1, 2, 17, 18, 19, 3, 22, 4], 1: [7, 8, 10, 9, 20], 2: [12, 20], 3: [13, 14, 15, 16, 20]},
+         old={1: ('MusicVolume', 'A'), 2: ('SFXVolume', 'A'), 3: ('Controller', 'B'), 4: ('Return', 'B')},
+         y=(-175.0, 175.0), row_k=1.0, frames=(7, 8, 9), kx=22, x_state='3',
+         dyn_label=False),
+@@ -102,7 +102,7 @@ GAMES = {
+         new=[(7, 'res'), (8, 'fps'), (9, 'vsync'), (10, 'cnt'), (11, 'dsp'), (12, 'qte'), (13, 'tex'), (14, 'aud'),
+              (15, 'hp'), (16, 'mp'), (17, 'rage'), (18, 'trophy'), (19, 'cat_gfx'), (20, 'cat_game'), (21, 'cat_cheat'),
+              (22, 'back'), (23, 'ehp'), (24, 'asp'), (25, 'quit')],
+-        pages={0: [1, 2, 3, 4, 5, 19, 20, 21, 25, 6], 1: [13, 7, 24, 8, 9, 10, 11, 22], 2: [14, 12, 23, 22], 3: [15, 16, 17, 18, 22]},
++        pages={0: [1, 2, 3, 4, 5, 19, 20, 21, 25, 6], 1: [7, 8, 11, 10, 22], 2: [12, 23, 22], 3: [15, 16, 17, 18, 22]},
+         old={1: ('MessageTips', 'A'), 2: ('MusicVolume', 'A'), 3: ('SFXVolume', 'A'), 4: ('Controller', 'B'),
+              5: ('FlightControls', 'A'), 6: ('Return', 'B')},
+         y=(-165.0, 207.5), row_k=1.0, frames=(9, 10, 11), kx=19, x_state='4',
+@@ -163,6 +163,8 @@ def configure(game, mods=(), lang=''):
+     for page in PAGES.values():
+         for i, st in enumerate(page):
+             Y[st] = y1 if KEY.get(st) == 'back' else y0 + step * i
++    for st in KEY:
++        Y.setdefault(st, y0)  # rows on no page: hidden
+     FIRST_NEW, LAST_NEW = min(KEY), max(KEY)
+     LO = 4 if game == 'gow2' else 0  # quadro dos rótulos e profundidade das animações (versão 0x1b do FLP)
+ 
+@@ -655,6 +657,9 @@ def justify(f, pm):
+     def key_x(k):
+         return struct.unpack_from('<h', f.xforms[struct.unpack_from('<H', k, 4)[0]], 0x10)[0] / 16
+ 
++    def key_k(k):  # escala da chave
++        return struct.unpack_from('<i', f.xforms[struct.unpack_from('<H', k, 4)[0]], 0)[0] / 65536
++
+     def shift(keys, dx):
+         for k in keys:
+             if struct.unpack_from('<H', k, 2)[0] < len(f.handlers):
+@@ -683,6 +688,7 @@ def justify(f, pm):
+         else:
+             st_ = f.statics[idx]
+             edge = x0 + struct.unpack_from('<h', st_.h, 0x10)[0] / 16
++        grow = max([key_k(k) for k in lab_keys if struct.unpack_from('<H', k, 2)[0] < len(f.handlers)]) / key_k(lab_keys[0])  # quanto a linha selecionada cresce
+         shift(lab_keys, t_left - edge)
+         # valores: o grupo inteiro anda junto, até a borda direita do elemento mais à direita
+         edge = None
+@@ -701,7 +707,7 @@ def justify(f, pm):
+                     # valor das linhas novas: alinhado à direita na própria caixa
+                     d[0x1e] = 1
+                 bx, _, bw, _ = struct.unpack_from('<hhHH', d, 0x16)
+-                e = key_x(k) + (bx + bw) / 16 if d[0x1e] == 1 else None
++                e = key_x(k) + (bx + bw) / 16 * key_k(k) if d[0x1e] == 1 else None
+             elif nm == 'Opt':  # valor das linhas originais com setas: o texto passa a ser alinhado à direita
+                 ik = f.c7[idx].anims[0][1][0]
+                 it, ii = f.handlers[struct.unpack_from('<H', ik, 2)[0]]
+@@ -719,7 +725,7 @@ def justify(f, pm):
+         if edge is not None:
+             # linhas de ação ("Press X", "Confirm"): o texto é mais largo que On/Off e, na linha selecionada, que
+             # cresce a partir da origem, passava da borda da tela; a margem direita delas fica VALUE_SHIFT para dentro
+-            tr = t_right - (VALUE_SHIFT if LINES.get(KEY.get(st), (0,) * 5)[4] in ('action', 'confirm') else 0.0)
++            tr = t_right - (VALUE_SHIFT if KEY.get(st) in LINES and grow > 1.05 else 0.0)  # Switch: every new row, the selected value left the screen
+             for keys in values:
+                 shift(keys, tr - edge)
+ 
+@@ -728,6 +734,10 @@ def mod_flp(b, icons=True):
+     f = flp.FLP(b)
+     pm = f.c7[obj(f, named(f.root, f, 'PauseMenu'), 7)]
+     sfx = f.c7[obj(f, named(pm, f, 'SFXVolume'), 7)]  # linha SFX Volume
++    if GAME == 'gow1' and LANG == 'es':  # 'Volumen de la música' ran into its bar: the wording GoW2 uses
++        mus = f.c7[obj(f, named(pm, f, 'MusicVolume'), 7)]
++        i_ = obj(f, struct.unpack_from('<H', mus.anims[0][1][0], 2)[0], 4)
++        f.statics[i_] = make_label(f, f.statics[i_], 'Volumen Música', False)
+     if CFG['dyn_label']:  # GoW2: o rótulo da linha é um texto dinâmico (variável de texto traduzido)
+         sfx_label_dyn = f.dyns[obj(f, struct.unpack_from('<H', sfx.anims[0][1][0], 2)[0], 5)]
+     else:
+@@ -1099,8 +1109,12 @@ def main():
+         # o menu de pausa em cada idioma do jogo: o inglês e as versões oficiais em francês e espanhol (o jogo
+         # carrega essas quando o idioma do sistema é o francês ou o espanhol; runtime/vitart/hle_sys.cpp)
+         for name, rn in localized(names, 'pause', rname):
++            configure(game, (), {'s': 'es', 'f': 'fr'}.get(rn.decode()[-1:].lower() if rn != rname else '', ''))
++            print(name, rn, LANG or 'en')
+             w = WAD_OVERRIDE.get(name) or P.read_file(fh, ents[names.index(name) + 1], zs, block)
+             new_flp = mod_flp(rotular(wad_get(w, rn, rtag), rn) if rn == rname and '_VitaTV' in name else wad_get(w, rn, rtag))
++            if LAST_KBM:
++                new_flp = bake(new_flp, LAST_KBM)
+             files[name] = wad_replace(w, rn, new_flp, rtag)
+             if LAST_KBM:
+                 kbm.append((name, new_flp, LAST_KBM))
+@@ -1114,8 +1128,8 @@ def main():
+             f = flp.FLP(rotular(wad_get(w, sn, stag), sn) if sn == sname and '_VitaTV' in name else wad_get(w, sn, stag))
+             swaps = kbm_flp.add_kbm_icons(f, GAME, LO)
+             new_flp = f.write()
++            new_flp = bake(new_flp, kbm_flp.locate(new_flp, swaps))
+             files[name] = wad_replace(w, sn, new_flp, stag)
+-            kbm.append((name, new_flp, kbm_flp.locate(new_flp, swaps)))
+     for name, body in WAD_OVERRIDE.items():
+         if name in names and name not in files:
+             files[name] = body
+@@ -1128,7 +1142,16 @@ def main():
+     if out == '-':
+         return
+     build_patch(psarc, files, out)
+-    write_kbm(kbm, out[:-len('.vtpatch')] + '.kbm.tsv' if out.endswith('.vtpatch') else out + '.kbm.tsv')
++    # write_kbm(kbm, out[:-len('.vtpatch')] + '.kbm.tsv' if out.endswith('.vtpatch') else out + '.kbm.tsv')
++
++
++def bake(new_flp, swaps):
++    """Switch: only Nintendo pictures exist, so the keys are written into the file itself."""
++    b = bytearray(new_flp)
++    for _, o, ps, kb in swaps:
++        assert b[o:o + len(ps)] == ps
++        b[o:o + len(kb)] = kb
++    return bytes(b)
+ 
+ 
+ def write_kbm(kbm, path):
+diff --git a/tools/kbm_atlas.py b/tools/kbm_atlas.py
+index d908136..0586c63 100644
+--- a/tools/kbm_atlas.py
++++ b/tools/kbm_atlas.py
+@@ -31,8 +31,8 @@ CELLS = {  # glifo: (u0, u1, v0, v1)
+     106: (28.9, 49.0, 83.6, 106.3),
+ }
+ # ícone de cada rótulo (os outros rótulos, como "1-4", ficam com as letras da fonte em cima do disco)
+-ICON_GLYPH = {'LMB': 87, 'RMB': 88, 'F': 89, 'Q': 90, 'E': 100, 'R': 101, 'SPACE': 102, 'CTRL': 103, 'TAB': 104,
+-              'ESC': 105, 'WASD': 106, 'SHIFT': 94, '1': 95, '2': 91, '3': 92, '4': 93}
++# Switch 2: only capitals that Spanish never uses
++ICON_GLYPH = {'SPACE': 90, 'RMB': 95, 'F': 104, 'LMB': 101, 'Q': 89, 'R': 103, 'CTRL': 91, 'E': 92, 'TAB': 105, 'ESC': 94}
+ SCALE = 4
+ 
+ 
+diff --git a/tools/kbm_flp.py b/tools/kbm_flp.py
+index 1edc518..cd392ba 100644
+--- a/tools/kbm_flp.py
++++ b/tools/kbm_flp.py
+@@ -22,12 +22,9 @@ LABELS = {
+              'XButtonGreek': 'SPACE', 'TriangleButtonGreek': 'RMB', 'CircleButtonGreek': 'F',
+              'SquareButtonGreek': 'LMB', 'XButtonPress': 'SPACE', 'R2ButtonPress': 'E', 'R2ButtonStatic': 'E',
+              'L1Button': 'Q', 'L2Button': 'CTRL', 'R1Button': 'R', 'R2Button': 'E', 'StartButton': 'TAB',
+-             'SelectButton': 'ESC', 'Joystick': 'WASD', 'DpadButton': '1-4', 'UpButton': '1',
+-             'RightButton': '2', 'DownButton': '3', 'LeftButton': '4'},
++             'SelectButton': 'ESC',},
+     'gow2': {'XButton': 'SPACE', 'TriangleButton': 'RMB', 'CircleButton': 'F', 'SquareButton': 'LMB',
+-             'L1Button': 'Q', 'L2Button': 'CTRL', 'R1Button': 'E', 'R2Button': 'R',
+-             'Joystick': 'WASD', 'JoystickL': 'WASD', 'JoystickR': 'SHIFT', 'DpadButton': '1-4',
+-             'UpButton': '1', 'RightButton': '2', 'DownButton': '3', 'LeftButton': '4'},
++             'L1Button': 'Q', 'L2Button': 'CTRL', 'R1Button': 'E', 'R2Button': 'R',},
+ }
+ # tamanho da letra pelo número de caracteres (escala da fonte; os textos do menu usam 400)
+ SCALE = {1: 440, 2: 360, 3: 300, 4: 240, 5: 200}

@@ -1,0 +1,54 @@
+# Building
+
+## What you need
+
+- Docker (on Windows: Docker Desktop with WSL 2, and run this from a WSL terminal), a connection for the first run, and some 25 GB of disk.
+- **Your own copy** of God of War Collection for the PS Vita, the US version (`PCSA00126`), already decrypted. This
+  repository has no tool or key for that step and does not explain it. The folder you give to `build.sh` looks like this:
+
+```
+your-game/
+  PCSA00126/                 the installed game
+    exec/gow1_psp2_SCEA.psarc
+    exec/gow2_psp2_SCEA.psarc
+    exec/_movies/...
+    System.psarc
+    sce_sys/param.sfo, trophy/...
+  elf/                       its programs, as plain ELF files
+    gow1.elf  gow2.elf  libc.elf  libfios2.elf
+```
+
+`tools/elf.sha256` says exactly which programs these are. Any other version stops the build at once.
+
+## Running it
+
+```
+./build.sh your-game                  # everything
+./build.sh your-game console package  # only some steps
+```
+
+| Step | What it makes | First time (2 cores) |
+|---|---|---|
+| `sources` | the projects below, at fixed revisions, with `patches/` applied | a minute |
+| `game` | nothing: checks your copy | seconds |
+| `recompile` | the game's code as C | a minute |
+| `shaders` | `shaders.pak`, the game's shaders for the Switch 2 | 5 minutes |
+| `menu` | the port's lines in the game's Options menu, the Switch's button pictures | a minute |
+| `console` | `GodOfWar1.nro`, `GodOfWar2.nro`, after the safety checks | 25 minutes |
+| `package` | `dist/`, ready for the SD card | a minute |
+
+The container itself takes about an hour to make, once. Everything lands in `work/` and `dist/`, both ignored by git; running
+it again only makes what changed. `NO_GAME=1` leaves the game's own files out of `dist/`.
+
+## Working on the start screen
+
+`src/ui/preview.sh 1 0 /tmp/out` draws every page of it on the PC in seconds (first number: the game; second: 0 English, 1
+Spanish, 2 French). The pictures behind the menus come out of formulas in `src/ui/art/scene.c`; `src/ui/art/make.sh` draws them again.
+
+To add a message to the thirty, write it in three languages in `src/ui/deeds.h` and change the number at the end of that file. Two
+rules: something a person can really do, and nothing that takes a side in politics.
+
+## Before publishing anything
+
+`tools/clean_check.sh` fails if a game file, a key or a built program would be in the repository. Never publish `work/` or
+`dist/`, nor an NRO: they contain the game.

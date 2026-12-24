@@ -1,0 +1,18 @@
+# Changes
+
+## 1.3
+- A start screen for each game: play, options, controls, credits, in English, Spanish and French, and a loading page that shows the shaders being prepared.
+- Thirty things to consider instead of donating, a different one at each start.
+- The game's archive is held in memory, read ahead while the menus are up.
+- Saved games and trophies are written by a thread of their own; the game does not stop for them.
+- Textures are decoded four times faster on the drawing thread, and the GPU's image memory is all reserved at the start.
+- `log.txt` says what every part was doing when a picture took too long.
+- New icons and trophy notice, all of them drawn for this port.
+
+## 1.2
+- The games' shaders are ten times shorter, and all are loaded before the first picture.
+- A new Auto resolution, by the GPU's time for each picture.
+- The queue of draws no longer copies or allocates; the log is written in the background.
+
+## 1.1
+- First version that ran on the console.

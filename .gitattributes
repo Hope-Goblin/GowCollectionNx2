@@ -1,0 +1,5 @@
+# scripts and patches keep their line ends on Windows too
+* text=auto eol=lf
+*.patch -text
+*.jpg binary
+*.ttf binary
