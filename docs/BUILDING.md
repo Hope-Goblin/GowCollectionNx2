@@ -1,9 +1,11 @@
 # Building
 
+New here? The [tutorial in the README](../README.md#tutorial) goes step by step. This page is the detail behind it.
+
 ## What you need
 
 - Docker (on Windows: Docker Desktop with WSL 2, and run this from a WSL terminal), a connection for the first run, and some 25 GB of disk.
-- **Your own copy** of God of War Collection for the PS Vita, the US version (`PCSA00126`), already decrypted. This
+- **Your own copy** of God of War Collection for the PS Vita, the US version (`PCSA00126`, version 1.00), already decrypted. This
   repository has no tool or key for that step and does not explain it. The folder you give to `build.sh` looks like this:
 
 ```
