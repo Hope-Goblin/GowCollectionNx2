@@ -292,7 +292,7 @@ int main(int, char **) {
     char b[160];
     std::snprintf(b, sizeof b, "applet type %d, heap %zu MB, cores 0x%llx", (int)at, heap >> 20, (unsigned long long)g_cores);
     boot_mark(b);
-    const int opened = screen_open(g, g + "/data/vitart_options.ini", GOW, VERSION "  \xC2\xB7  HopeGobling");
+    const int opened = screen_open(g, g + "/data/vitart_options.ini", GOW, VERSION "  \xC2\xB7  Hope Goblin");
     auto stop = [&](const char *mark, const char *const title[3], const std::string (&text)[3]) {
         boot_mark(mark);
         const int l = opened < 0 ? 0 : screen_language();

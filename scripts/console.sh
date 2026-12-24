@@ -34,7 +34,7 @@ for n in 1 2; do
         -L"$DEVKITPRO/libounce/lib" "$O"/{rt,gow$n,libc,libfios2}/*.o "$DRAKO3D/lib/libdrako3d.a" -lnx -lm -o "$E"
     bash "$W/src/checks/check-elf.sh" "$E"; bash "$W/src/checks/svc-audit.sh" "$E"
     tool() { command -v "$1" || find "$DEVKITPRO/tools" -name "$1" | head -1; }
-    "$(tool nacptool)" --create "God of War $([ $n = 2 ] && echo II || echo I)" "HopeGobling" "$VERSION" "$W/gow$n.nacp"
+    "$(tool nacptool)" --create "God of War $([ $n = 2 ] && echo II || echo I)" "Hope Goblin" "$VERSION" "$W/gow$n.nacp"
     "${PRE}strip" -o "$W/gow$n.strip.elf" "$E"
     "$(tool elf2nro)" "$W/gow$n.strip.elf" "$W/GodOfWar$n.nro" --nacp="$W/gow$n.nacp" --icon="$PORT/src/ui/art/icon$n.jpg"
 done

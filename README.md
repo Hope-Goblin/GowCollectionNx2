@@ -189,7 +189,7 @@ Thank you, but there's no need. Each time you open a game, it suggests a kind th
 - **sp00nznet** and **soyjxck**, for [vitarecomp](https://github.com/soyjxck/vitarecomp).
 - **ouncebrew**, **fincs**, **devkitPro** and the kaiHEN developers, for everything that makes a Switch 2 program possible.
 
-Switch 2 port by **HopeGobling**. The code here is under the [MIT licence](LICENSE); what it downloads has its own terms: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Switch 2 port by **Hope Goblin**. The code here is under the [MIT licence](LICENSE); what it downloads has its own terms: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 *God of War was made by Santa Monica Studio, and the HD Collection by Bluepoint Games and Sanzaru Games. The names belong to
 Sony Interactive Entertainment. This is a fan project with no ties to any of them.*

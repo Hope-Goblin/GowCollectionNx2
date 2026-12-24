@@ -1,5 +1,5 @@
 GOD OF WAR I and II for Nintendo Switch 2
-Switch 2 port by HopeGobling
+Switch 2 port by Hope Goblin
 
 1. Copy the "switch" folder to the root of the SD card. If Windows asks, choose Merge and Replace.
 2. On the console, hold R while starting an installed game. The Homebrew Menu opens.

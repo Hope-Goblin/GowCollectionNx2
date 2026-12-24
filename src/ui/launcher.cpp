@@ -232,7 +232,7 @@ void paint_credits() {
     int y = heading(tr("Credits", "Créditos", "Crédits")) + 34;
     g_slab = false;
     p.text(Body, 31, L, y, kSoft, tr("Nintendo Switch 2 port", "Port para Nintendo Switch 2", "Portage Nintendo Switch 2"));
-    p.metal(Head, 58, L - 2, y + 64, g_t->metal_top, g_t->metal_bottom, "HopeGobling");
+    p.metal(Head, 58, L - 2, y + 64, g_t->metal_top, g_t->metal_bottom, "Hope Goblin");
     y += 130;
     p.text(Head, 27, L, y, g_t->light, tr("Standing on the work of", "Sobre el trabajo de", "Grâce au travail de")), y += 46;
     const struct { const char *who; const char *t[3]; } r[] = {

@@ -189,7 +189,7 @@ Gracias, pero no hace falta. Cada vez que abres un juego, te propone algo amable
 - **sp00nznet** y **soyjxck**, por [vitarecomp](https://github.com/soyjxck/vitarecomp).
 - **ouncebrew**, **fincs**, **devkitPro** y los desarrolladores de kaiHEN, por todo lo que hace posible un programa de Switch 2.
 
-Port para Switch 2 de **HopeGobling**. El código de este repositorio tiene [licencia MIT](LICENSE); lo que descarga tiene sus propios términos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Port para Switch 2 de **Hope Goblin**. El código de este repositorio tiene [licencia MIT](LICENSE); lo que descarga tiene sus propios términos: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 *God of War es obra de Santa Monica Studio, y la HD Collection de Bluepoint Games y Sanzaru Games. Los nombres pertenecen a
 Sony Interactive Entertainment. Este es un proyecto de fans sin relación con ninguno de ellos.*

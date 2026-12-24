@@ -45,7 +45,7 @@ int main(int argc, char **a) {
            {400, 0, "options2"}, {401, B, nullptr}, {402, Down, nullptr}, {403, A, nullptr}, {450, 0, "controls"}, {451, B, nullptr}, {452, Down, nullptr}, {453, A, nullptr}, {500, 0, "credits"}, {501, B, nullptr},
            {502, Y, nullptr}, {560, 0, "main2"}, {561, Down, nullptr}, {562, Down, nullptr}, {600, A, nullptr}, {660, 0, "loading"}, {720, 0, "problem"}, {730, Plus, nullptr}};
     Setup s;
-    s.game = a[1][0] - '0', s.console_language = a[2][0] - '0', s.version = "1.3  \xC2\xB7  HopeGobling", s.options = g_dir + "/options.ini", s.seen = g_dir + "/seen.txt";
+    s.game = a[1][0] - '0', s.console_language = a[2][0] - '0', s.version = "1.3  \xC2\xB7  Hope Goblin", s.options = g_dir + "/options.ini", s.seen = g_dir + "/seen.txt";
     remove(s.options.c_str());
     auto t0 = std::chrono::steady_clock::now();
     if (!open(h, s)) return 2;

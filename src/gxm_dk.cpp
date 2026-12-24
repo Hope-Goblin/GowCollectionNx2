@@ -1,5 +1,5 @@
 // The renderer on drako3d (deko3d's API for the Switch 2 GPU): the same interface as the runtime's gxm_vk.cpp (gxm_api.inc).
-// Written by Guto Recomp for the first Switch (gow-collection-nx, MIT); reworked here for the Switch 2 by HopeGobling (MIT).
+// Written by Guto Recomp for the first Switch (gow-collection-nx, MIT); reworked here for the Switch 2 by Hope Goblin (MIT).
 //
 // Drawing, targets, textures, depth and stencil, the options' smoothing/sharpness/colour passes, the trophy notice, and the
 // choice of the picture's height by the GPU's time (Auto resolution). Left out: PBR materials, replaced movies and
