@@ -37,6 +37,17 @@ One game gives you both God of War I and II:
 **Other versions will not work.** That includes Vita copies from other regions, the PS3 collection and the PS2 originals. The
 port is made for the exact programs in this version, so the build checks yours and stops if they are different.
 
+### In which form?
+
+| You have | Accepted | What to do with it |
+|---|---|---|
+| **The decrypted game folder `PCSA00126`, and its programs as `.elf`** | **Yes** | Put both in one folder, as in [Step 2](#step-2-get-your-game-folder-ready) |
+| The game folder with its programs still as `.self` and `.suprx` | Not yet | The programs have to be decrypted to `.elf` first |
+| A `.pkg` or `.vpk` file, or an encrypted copy | No | It has to be unpacked and decrypted first |
+| A disc image (`.iso`) | No | That is the PS2 or the PS3 version, with other programs |
+
+On the SD card the game stays an unpacked folder: `switch/gow-nx-sw2/game/PCSA00126`.
+
 > **The game is not included.** You need your own copy, already decrypted. A `.pkg` file will not work as it is. This project has
 > no tools or keys for decrypting it, and we can't help with that step or with finding the game.
 
@@ -63,7 +74,9 @@ Set aside an hour or two for the first time. Nearly all of it is waiting.
 
 ### Step 1: Download the port
 
-Go to [**Releases**](https://github.com/hopegoblin-cr/GowCollectionNx2/releases), download `GowCollectionNx2-1.4.zip` and extract it.
+Go to [**Releases**](https://github.com/Hope-Goblin/GowCollectionNx2/releases), download `GowCollectionNx2-1.4.zip` and extract it.
+
+*No release there yet? You can build the port yourself from this source: [docs/BUILDING.md](docs/BUILDING.md).*
 
 ### Step 2: Get your game folder ready
 
@@ -137,7 +150,7 @@ Before you wipe a card, copy `switch/gow-nx-sw2/gow1/data` and `gow2/data`. Your
 
 ## Updating
 
-1. Download `GowCollectionNx2-<version>-update.zip` from [Releases](https://github.com/hopegoblin-cr/GowCollectionNx2/releases).
+1. Download `GowCollectionNx2-<version>-update.zip` from [Releases](https://github.com/Hope-Goblin/GowCollectionNx2/releases).
 2. Copy what is inside to the root of the SD card and replace the old files.
 
 That's all, unless the game says **Make your game file again**. In that case, download the full version and repeat steps 4 and 5.

@@ -8,7 +8,7 @@ namespace update {
 enum State { Off, Looking, Same, Newer, Failed };
 struct News { std::string version, what[3]; }; // what is new, in English, Spanish and French
 constexpr const char *kHost = "raw.githubusercontent.com";
-constexpr const char *kPath = "/hopegoblin-cr/GowCollectionNx2/main/latest.txt";
+constexpr const char *kPath = "/Hope-Goblin/GowCollectionNx2/main/latest.txt";
 
 inline bool version_ok(const std::string &v) { // digits and dots, short: nothing else from the outside is shown as a version
     if (v.empty() || v.size() > 12 || v[0] == '.' || v.back() == '.') return false;
