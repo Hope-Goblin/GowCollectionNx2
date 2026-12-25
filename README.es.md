@@ -128,6 +128,13 @@ Tarjeta SD/
 
 No abras el Homebrew Menu desde el álbum. Sirve para programas pequeños, pero deja muy poca memoria para estos juegos.
 
+## Más adelante, en una tarjeta SD limpia
+
+Tus archivos del juego se crean una sola vez. Guarda una copia de toda la carpeta `dist` en otro disco: para instalar de nuevo, en
+esta tarjeta o en otra, copia lo que hay dentro a la raíz de la tarjeta y juega. Sin herramientas en el PC y sin compilar nada.
+
+Antes de borrar una tarjeta, copia `switch/gow-nx-sw2/gow1/data` y `gow2/data`. Ahí están tus partidas guardadas.
+
 ## Actualizar
 
 1. Descarga `GowCollectionNx2-<versión>-update.zip` de [Releases](https://github.com/hopegoblin-cr/GowCollectionNx2/releases).
