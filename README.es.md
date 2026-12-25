@@ -21,7 +21,7 @@ Juega **God of War I y II** de forma nativa en una Switch 2 con kaiHEN usando tu
 | ![God of War](docs/menu1.jpg) | ![God of War II](docs/menu2.jpg) |
 |---|---|
 
-[Requisitos del juego](#qué-juego-necesitas) · [Actualizar](#actualizar) · [Solución de problemas](#algo-salió-mal) · [Preguntas](#preguntas) · [Gracias](#gracias)
+[Requisitos del juego](#qué-juego-necesitas) · [Carpeta del juego](#preparar-la-carpeta-del-juego-por-tu-cuenta) · [Actualizar](#actualizar) · [Solución de problemas](#algo-salió-mal) · [Preguntas](#preguntas) · [Gracias](#gracias)
 
 ## Qué incluye
 
@@ -46,6 +46,30 @@ Necesitas tu propia copia de la colección, ya extraída y descifrada (unos 3 GB
 | Content ID | `UP9000-PCSA00126_00-GOWCUS030100SHIP` |
 
 Las versiones de Vita de otras regiones, la colección de PS3 y los originales de PS2 son incompatibles. Los juegos no pueden abrir directamente archivos `.pkg`, `.vpk` ni `.iso`. Este proyecto no proporciona herramientas ni claves para descifrar juegos.
+
+## Preparar la carpeta del juego por tu cuenta
+
+Este port no usa una ISO ni necesita descomprimir nada, ni en el PC ni en la consola. Los dos juegos leen la carpeta `PCSA00126` tal como está, así que solo tienes que preparar esa carpeta:
+
+```
+gow-game/
+  PCSA00126/
+    System.psarc
+    exec/gow1_psp2_SCEA.psarc
+    exec/gow2_psp2_SCEA.psarc
+    exec/_movies/
+    sce_sys/
+```
+
+- Copia la carpeta completa y **no extraigas los archivos `.psarc`**. Los juegos los abren directamente.
+- La carpeta ya debe estar descifrada. Para comprobarlo en Windows, pon tu propia ruta en este comando de PowerShell:
+
+  ```powershell
+  -join [char[]][IO.File]::ReadAllBytes("C:\ruta\a\PCSA00126\System.psarc")[0..3]
+  ```
+
+  Debe mostrar `PSAR`. Cualquier otro resultado significa que la copia sigue cifrada o está dañada, y no funcionará.
+- **No borres `PCSA00126` de la tarjeta SD**, aunque los juegos ya funcionen. La leen cada vez que juegas. Cuando compruebes que la tarjeta funciona, puedes borrar el duplicado del PC, pero conserva una copia de seguridad del juego en algún lugar.
 
 ## Actualizar
 
