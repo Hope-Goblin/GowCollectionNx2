@@ -2,11 +2,11 @@
 # package.sh: dist/ as it goes to the root of the SD card. It holds your game: it is for you alone.
 . "$(dirname "$0")/env.sh"
 say "Package"
-S=$DIST/switch; G=$S/gow-nx-sw2; mkdir -p "$G/game"
+S=$DIST/switch; G=$S/gow-nx-sw2; mkdir -p "$G" "$DIST/gow-game"
 for n in 1 2; do # the port: built here, or the one that came with the release
     if [ -f "$W/GodOfWar$n.nro" ]; then cp "$W/GodOfWar$n.nro" "$S/"; elif [ -f "$PORT/port/GodOfWar$n.nro" ]; then cp "$PORT/port/GodOfWar$n.nro" "$S/"; else MISSING=1; fi
 done
-[ "${NO_GAME:-}" ] || cp -ru "$GAME/PCSA00126" "$G/game/"
+[ "${NO_GAME:-}" ] || cp -ru "$GAME/PCSA00126" "$DIST/gow-game/"
 for n in 1 2; do
     mkdir -p "$G/gow$n/data/mods" "$G/gow$n/data/texpack_switch"
     cp "$W/shaders$n.pak" "$G/gow$n/shaders.pak"; cp "$W/gen$n/gow$n.hlevars.txt" "$G/gow$n/hlevars.txt"; cp "$W/game$n.bin" "$G/gow$n/game.bin"

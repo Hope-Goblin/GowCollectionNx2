@@ -1,4 +1,4 @@
-1.4
-en=Downloadable port: make your game files once, then updates are quick.
-es=Port descargable: crea tus archivos del juego una vez y actualizar es rápido.
-fr=Portage téléchargeable : crée tes fichiers du jeu une fois, les mises à jour sont rapides.
+1.5
+en=Your game goes into the folder gow-game, as it is.
+es=Tu juego va en la carpeta gow-game, tal como está.
+fr=Ton jeu va dans le dossier gow-game, tel quel.

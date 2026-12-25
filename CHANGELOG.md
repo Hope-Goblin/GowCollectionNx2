@@ -1,5 +1,9 @@
 # Changes
 
+## 1.5
+- The game has a folder of its own at the root of the SD card: `gow-game`. Paste your unpacked `PCSA00126` there, as it is. The old place, `switch/gow-nx-sw2/game`, still works.
+- When something is missing, the start screen says whether it is the game or the files that the PC makes, and where they go.
+
 ## 1.4
 - The port and the game are now separate files. The port holds nothing of the game; each player makes `game.bin` and `shaders.pak` once, from their own copy.
 - `make-game-files`: drag your game folder onto it, and it makes everything the SD card needs.

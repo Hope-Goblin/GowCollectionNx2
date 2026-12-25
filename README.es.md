@@ -46,7 +46,7 @@ port está hecho para los programas exactos de esta versión, así que al compil
 | Un archivo `.pkg` o `.vpk`, o una copia cifrada | No | Primero hay que extraerla y descifrarla |
 | Una imagen de disco (`.iso`) | No | Es la versión de PS2 o de PS3, con otros programas |
 
-En la tarjeta SD el juego se queda como carpeta: `switch/gow-nx-sw2/game/PCSA00126`.
+En la tarjeta SD el juego se queda como carpeta: `gow-game/PCSA00126`.
 
 > **El juego no está incluido.** Necesitas tu propia copia, ya descifrada. Un archivo `.pkg` no sirve tal como viene. Este proyecto
 > no tiene herramientas ni claves para descifrarlo, y no podemos ayudarte con ese paso ni a conseguir el juego.
@@ -74,7 +74,7 @@ Aparta una o dos horas para la primera vez. Casi todo es esperar.
 
 ### Paso 1: Descarga el port
 
-Entra a [**Releases**](https://github.com/Hope-Goblin/GowCollectionNx2/releases), descarga `GowCollectionNx2-1.4.zip` y extráelo.
+Entra a [**Releases**](https://github.com/Hope-Goblin/GowCollectionNx2/releases), descarga el zip `GowCollectionNx2` de la versión más nueva, el que no dice "update", y extráelo.
 
 *¿Todavía no hay ninguna versión ahí? Puedes compilar el port tú mismo con este código: [docs/BUILDING.md](docs/BUILDING.md) (en inglés).*
 
@@ -123,11 +123,12 @@ Copia **todo lo que hay dentro de la carpeta `dist`** a la raíz de la tarjeta S
 
 ```
 Tarjeta SD/
+├── gow-game/
+│   └── PCSA00126/                  tu juego, tal como está
 └── switch/
     ├── GodOfWar1.nro
     ├── GodOfWar2.nro
-    └── gow-nx-sw2/
-        ├── game/PCSA00126/         tu juego
+    └── gow-nx-sw2/                 creado a partir de tu juego
         ├── gow1/                   game.bin, shaders.pak...
         └── gow2/
 ```

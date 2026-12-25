@@ -43,8 +43,8 @@ sends nothing about the console and downloads nothing else. If the program ever 
 ## Files on the SD card
 
 ```
+gow-game/PCSA00126/                    your game
 switch/GodOfWar1.nro, GodOfWar2.nro
-switch/gow-nx-sw2/game/PCSA00126/      your game
 switch/gow-nx-sw2/gow1/, gow2/         game.bin, shaders.pak, log.txt, boot.txt
 switch/gow-nx-sw2/gowN/data/           saved games, options, trophies
 ```

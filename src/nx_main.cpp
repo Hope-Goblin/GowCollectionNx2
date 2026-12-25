@@ -12,6 +12,7 @@
 #include "video_hd.h"
 #include "android/native_window.h"
 #include "android/droid.h"
+#include <dirent.h>
 #include <pthread.h>
 #include <malloc.h>
 #include <sys/stat.h>
@@ -47,6 +48,25 @@ static std::atomic<bool> g_exit{false}, g_done{false};
 static const std::string g_root = "/switch/gow-nx-sw2";
 const std::string &root() { return g_root; }
 static std::string game_dir() { return g_root + (GOW == 2 ? "/gow2" : "/gow1"); }
+// Where the player puts the game: the unpacked folder (PCSA00126, or any other name), or what is in it. Before 1.5 it was in
+// g_root/game, which still works. The folder is made here, so that it is there to paste into.
+static const std::string g_paste = "/gow-game";
+static std::string find_app(const std::string &name) {
+    const std::string mark = "/exec/" + name + "_psp2_SCEA.psarc";
+    auto holds = [&](const std::string &d) { struct stat st; return stat((d + mark).c_str(), &st) == 0; };
+    mkdir(g_paste.c_str(), 0777);
+    const std::string usual = g_paste + "/PCSA00126", before = g_root + "/game/PCSA00126";
+    for (const std::string &d : {usual, g_paste, before}) if (holds(d)) return d;
+    std::string found;
+    if (DIR *dir = opendir(g_paste.c_str())) { // one or two folders down: a folder in a folder is an easy slip
+        std::vector<std::string> subs;
+        while (dirent *e = readdir(dir)) if (e->d_name[0] != '.' && subs.size() < 64) subs.push_back(g_paste + "/" + e->d_name);
+        closedir(dir);
+        for (const std::string &d : subs) if (found.empty() && holds(d)) found = d;
+        for (const std::string &d : subs) if (found.empty() && holds(d + "/PCSA00126")) found = d + "/PCSA00126";
+    }
+    return found.empty() ? usual : found;
+}
 
 void boot_mark(const char *what) {
     if (!std::strcmp(what, "game memory ready")) loading_step(0.12f, "code");
@@ -309,14 +329,21 @@ int main(int, char **) {
             "Le Homebrew Menu a \xC3\xA9t\xC3\xA9 ouvert depuis l'album, qui laisse tr\xC3\xA8s peu de m\xC3\xA9moire.\n\nFerme ceci, maintiens R en lan\xC3\xA7" "ant un jeu install\xC3\xA9 pour ouvrir le Homebrew Menu, puis relance."});
     }
     struct stat st;
-    std::string app = g_root + "/game/PCSA00126";
+    std::string app = find_app(name);
     const std::string psarc = app + "/exec/" + name + "_psp2_SCEA.psarc", code = g + "/game.bin";
     const GameFile look = game_file_look(code);
-    if (stat(psarc.c_str(), &st) != 0 || stat((g + "/shaders.pak").c_str(), &st) != 0 || look == GameFile::Missing) {
-        static const char *const t[3] = {"Game files missing", "Faltan archivos del juego", "Il manque des fichiers du jeu"};
-        const std::string l = "\n\n" + psarc.substr(1) + "\n" + code.substr(1) + "\n" + g.substr(1) + "/shaders.pak";
-        return stop("game files missing", t, {"These have to be on the SD card, made from your own copy of the game:" + l,
-            "Esto tiene que estar en la tarjeta SD, hecho a partir de tu propia copia del juego:" + l, "Ceci doit se trouver sur la carte SD, tir\xC3\xA9 de ta propre copie du jeu :" + l});
+    if (stat(psarc.c_str(), &st) != 0) {
+        static const char *const t[3] = {"Put your game on the SD card", "Pon tu juego en la tarjeta SD", "Mets ton jeu sur la carte SD"};
+        return stop("the game is not in gow-game", t, {
+            "Copy your unpacked God of War Collection, the folder PCSA00126, into the folder gow-game of the SD card. This file has to be there:\n\n" + psarc.substr(1),
+            "Copia tu God of War Collection descomprimido, la carpeta PCSA00126, en la carpeta gow-game de la tarjeta SD. Tiene que quedar este archivo:\n\n" + psarc.substr(1),
+            "Copie ton God of War Collection d\xC3\xA9" "compress\xC3\xA9, le dossier PCSA00126, dans le dossier gow-game de la carte SD. Ce fichier doit s'y trouver :\n\n" + psarc.substr(1)});
+    }
+    if (stat((g + "/shaders.pak").c_str(), &st) != 0 || look == GameFile::Missing) {
+        static const char *const t[3] = {"Your game files are missing", "Faltan tus archivos del juego", "Il manque tes fichiers du jeu"};
+        const std::string l = "\n\n" + code.substr(1) + "\n" + g.substr(1) + "/shaders.pak";
+        return stop("game files missing", t, {"These are made once on a PC, from your own copy of the game, and go on the SD card:" + l,
+            "Se crean una vez en un PC, a partir de tu propia copia del juego, y van en la tarjeta SD:" + l, "Ils se cr\xC3\xA9" "ent une fois sur un PC, \xC3\xA0 partir de ta propre copie du jeu, et vont sur la carte SD :" + l});
     }
     auto bad_file = [&](GameFile r) {
         const bool old = r == GameFile::OtherVersion;
