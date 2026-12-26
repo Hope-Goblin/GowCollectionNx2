@@ -17,7 +17,6 @@
 #include "gxm_window.h"
 #include "nx.h"
 #include "spike.h"
-#include "ui/launcher_nx.h"
 #include "trophy_banner.h"
 #include "dk_shaders.h"
 
@@ -1259,8 +1258,10 @@ bool init(bool validation, bool window) {
     DkDeviceMaker dm;
     dkDeviceMakerDefaults(&dm);
     dm.cbDebug = dbg_cb;
+    nxp::boot_mark("opening the GPU");
     g_dev = dkDeviceCreate(&dm);
     if (!g_dev) return fail("dkDeviceCreate failed");
+    nxp::boot_mark("GPU open");
     if (FILE *f = std::fopen((vt::data_path() + "/vitart_options.ini").c_str(), "r")) {
         char l[256];
         unsigned v;
@@ -1342,7 +1343,6 @@ bool init(bool validation, bool window) {
         const uint64_t t0 = now_ns();
         for (uint32_t i = 0; i < g_pak_n; i++) {
             shader_load(g_pak_idx[i].key);
-            nxp::loading_step(0.35f + 0.60f * (i + 1) / g_pak_n, "shaders");
         }
         vt::logf("dk: %u programs ready in %.0f ms (%u KB of code)", g_pak_n, (now_ns() - t0) / 1e6, g_code_off >> 10);
     }

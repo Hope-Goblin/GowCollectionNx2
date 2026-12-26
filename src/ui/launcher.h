@@ -27,7 +27,6 @@ bool open(Host &h, const Setup &s);
 void set(const char *key, const char *value); // an option, after open()
 int language();                             // 0 English, 1 Spanish, 2 French, after the options
 bool run();                                 // true: play; false: leave
-void loading(float share, const char *what); // one picture of the loading page; what: "code", "shaders", "start"
 void problem(const std::string &title, const std::string &text); // until + or B
 void fade();                                // to black, before the window goes to the game
 void close();                               // the memory

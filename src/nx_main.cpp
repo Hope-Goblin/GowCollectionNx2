@@ -80,8 +80,6 @@ static bool is_psarc(const std::string &path) {
 }
 
 void boot_mark(const char *what) {
-    if (!std::strcmp(what, "game memory ready")) loading_step(0.12f, "code");
-    else if (!std::strcmp(what, "modules linked")) loading_step(0.35f, "code");
     static std::mutex m;
     std::lock_guard<std::mutex> l(m);
     static bool first = true;
@@ -249,14 +247,14 @@ bool render_banner(const std::vector<uint8_t> &, char, const std::string &, cons
 }
 namespace gvk {
 namespace win {
-bool create(const wchar_t *) { nxp::loading_take_window(); nwindowSetDimensions(nwindowGetDefault(), 1920, 1080); return true; }
+bool create(const wchar_t *) { nxp::boot_mark("opening the game's window"); nwindowSetDimensions(nwindowGetDefault(), 1920, 1080); return true; }
 void *hwnd() { return nwindowGetDefault(); }
 void pump() {}
 bool take_resized() { return false; }
 bool take_capture() { return false; }
 void mark_resized() {}
 void request_close() { nxp::g_exit = true; }
-void presented() { static bool once = false; if (!once) once = true, nxp::boot_mark("first picture shown"), nxp::loading_done(); }
+void presented() { static bool once = false; if (!once) once = true, nxp::boot_mark("first picture shown"); }
 bool closed() { return nxp::g_exit; }
 bool rect(int &x, int &y, int &w, int &h) { x = y = 0, w = 1920, h = 1080; return true; }
 bool pointer(float &, float &) { return false; }
@@ -428,9 +426,8 @@ int main(int, char **) {
     }
     boot_mark("starting the game");
     g_main = threadGetSelf();
-    loading_begin();
+    screen_close(); // before the renderer opens the GPU
     vt::spawn_detached([] { const int r = vitart_main((int)av.size(), av.data()); vt::logf("nx: the game returned %d", r); g_exit = true; }, "start");
-    while (appletMainLoop() && !g_exit && loading_frame()) {}
     uint32_t n = 0;
     while (appletMainLoop() && !g_exit) { svcSleepThread(50000000); if (++n % (n < 1200 ? 5 : 100) == 0) vt::log_flush(); } // then every 5 s: the card is also what the game reads from
     hard_exit(g_code);

@@ -1,6 +1,8 @@
 # Changes
 
 ## Not released yet
+- The games start every time. With the loading page on screen, the game could stop before its first picture; that page is gone, and the start screen closes before the game opens the GPU.
+- If the program breaks, `crash.txt` in the game's folder says where.
 - When the copy of the game is still encrypted, the start screen says so. Before, the game opened and closed by itself seconds later.
 
 ## 1.5
