@@ -4,13 +4,13 @@ Play **God of War I and II** natively on a Switch 2 running kaiHEN with your own
 
 > [!TIP]
 > **[Download the latest release](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest)** and follow the installation instructions on that page.
-> Under **Assets**, choose the file ending in **`-SD.zip`**. **No compilation required.** One download sets up both games.
+> Under **Assets**, choose the file ending in **`-update.zip`** if version 1.5 is already on your card. New here? Choose **`GowCollectionNx2-1.6.zip`** and make your game files once, on a PC, from your own copy.
 
 *[En español](README.es.md)*
 
 ## Tutorial
 
-1. Extract the ZIP to the root of your **exFAT SD card** with at least **4 GB free**. Merge the `switch` folders if prompted. You should see `/switch/` and `/gow-game/` side by side.
+1. **First time:** [make your game files](docs/BUILDING.md) on a PC with Docker, then copy what is in `dist/` to the root of your **exFAT SD card** with at least **4 GB free**. **Updating from 1.5:** extract the `-update.zip` to the root of the card. Merge the `switch` folders if prompted. You should see `/switch/` and `/gow-game/` side by side.
 2. Copy your entire unpacked, decrypted **`PCSA00126`** folder (US Vita version **1.00**) into `/gow-game/`. Check that `/gow-game/PCSA00126/System.psarc` exists.
 3. Hold **R** while starting an installed game to open the Homebrew Menu. Choose **God of War I** or **God of War II**, then select **Play**.
 
@@ -72,7 +72,7 @@ gow-game/
 ## Updating
 
 1. Back up both save folders on your SD card, `/switch/gow-nx-sw2/gow1/data/` and `/switch/gow-nx-sw2/gow2/data/`.
-2. Get the **`-SD.zip`** file from the [latest release](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest). Follow its update instructions and merge the contents into the root of your card. You can leave an existing game folder in its previous location.
+2. Get the **`-update.zip`** file from the [latest release](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest). Merge its contents into the root of your card and replace the two programs. Your game files from 1.5 still work. You can leave an existing game folder in its previous location.
 
 To move to a new card, repeat the [tutorial](#tutorial) and restore both save folders to the same paths.
 
@@ -86,7 +86,7 @@ Turn on **Look for new versions** in the start screen options to check GitHub on
 | The launcher cannot find your copy | Check the [game version](#which-game-you-need) and the path `/gow-game/PCSA00126/System.psarc`. If you see two nested `PCSA00126` folders, move the inner one up a level. |
 | **This copy of the game is encrypted** | Put a decrypted copy of `PCSA00126` in place of the one in `/gow-game/`. The same message appears if the game's archive is damaged. |
 | **Not enough memory** | Hold **R** while starting an installed game. Opening the Homebrew Menu from the album leaves too little memory. |
-| **Game files missing**, **The game file is damaged** or **Make your game file again** | Back up your saves, then extract the full **`-SD.zip`** again. Keep both launchers and the `/switch/gow-nx-sw2/` folders from the same release. |
+| **Game files missing**, **The game file is damaged** or **Make your game file again** | Back up your saves, then copy your game files (`game.bin`, `shaders.pak`, `hlevars.txt` and `data/`) into `/switch/gow-nx-sw2/gow1/` and `gow2/` again. If you no longer have them, [make them again](docs/BUILDING.md). |
 | **kaiHEN could not load the game** | Update kaiHEN, restart the console and try again. |
 | The game stutters or closes | Open an issue with `log.txt` and `boot.txt` from `/switch/gow-nx-sw2/gow1/` or `/switch/gow-nx-sw2/gow2/`. |
 
@@ -96,7 +96,7 @@ Please never attach game files to an issue. That includes `game.bin`, `shaders.p
 
 **Do I need to compile anything or prepare separate ELF files?**
 
-No. The SD download is ready to use with your game folder. [Building from source](docs/BUILDING.md) is optional.
+To update from 1.5, no. For a new installation, yes: the game files are made from your own copy, on a PC with Docker, and that needs the game's programs as plain ELF files. [Building](docs/BUILDING.md) has the list.
 
 **What can I share?**
 
