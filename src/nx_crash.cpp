@@ -57,7 +57,7 @@ void end() { if (g_fd >= 0) fsync(g_fd), close(g_fd), g_fd = -1; }
 }
 extern "C" {
 void __libnx_exception_handler(ThreadExceptionDump *x) {
-    if (!begin()) return;
+    if (!begin()) { nxp::closing_fault(); return; }
     put("CPU exception 0x%x, esr %08x, address %016llx\n", x->error_desc, x->esr, (unsigned long long)x->far.x);
     at("pc", x->pc.x), at("lr", x->lr.x);
     put("sp %016llx\n", (unsigned long long)x->sp.x);
@@ -65,6 +65,7 @@ void __libnx_exception_handler(ThreadExceptionDump *x) {
     put("\n");
     chain(x->fp.x);
     end();
+    nxp::closing_fault();
 }
 [[noreturn]] void __real_diagAbortWithResult(Result);
 [[noreturn]] void __wrap_diagAbortWithResult(Result rc) {
@@ -74,6 +75,7 @@ void __libnx_exception_handler(ThreadExceptionDump *x) {
         chain((u64)__builtin_frame_address(0));
         end();
     }
+    nxp::closing_fault();
     __real_diagAbortWithResult(rc);
 }
 }

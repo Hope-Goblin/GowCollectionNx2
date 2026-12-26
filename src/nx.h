@@ -17,6 +17,7 @@ const std::string &root();        // /switch/gow-nx-sw2
 unsigned memory_mb();              // what the console gives this program
 uint8_t *guest_window();          // base such that base + 0x80000000..0xBFFFFFFF is memory
 [[noreturn]] void hard_exit(int code);
+bool closing_fault();              // something broke while the program was already closing: does not return then. False otherwise
 struct StaticModule {
     const char *name;
     int (*bind)(const void *api, uint8_t *guest_mem);

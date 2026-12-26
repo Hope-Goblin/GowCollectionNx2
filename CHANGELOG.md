@@ -2,6 +2,7 @@
 
 ## Not released yet
 - The games start every time. With the loading page on screen, the game could stop before its first picture; that page is gone, and the start screen closes before the game opens the GPU.
+- Closing the game, from the HOME Menu or from its own menu, ends it cleanly. The drawing thread was still showing pictures while the program closed, and that ended in an error.
 - If the program breaks, `crash.txt` in the game's folder says where.
 - When the copy of the game is still encrypted, the start screen says so. Before, the game opened and closed by itself seconds later.
 

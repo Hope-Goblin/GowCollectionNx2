@@ -1847,8 +1847,17 @@ void auto_resolution() {
     }
 }
 
+// The program is closing: no picture starts any more, and the lock is left to stop() below.
+std::atomic<bool> g_stopping{false}, g_acquiring{false};
+void park_if_stopping(std::unique_lock<std::recursive_mutex> &lock) {
+    if (!g_stopping) return;
+    lock.unlock();
+    for (;;) svcSleepThread(1000000000ll);
+}
+
 bool present(uint32_t addr) {
     std::unique_lock<std::recursive_mutex> lock(g_lock); // free during the wait for the swapchain's image (below)
+    park_if_stopping(lock);
     if (!g_dev) return false;
     bool diag = g_picdiag && g_frame_no && g_frame_no % 300 == 0; // reads the picture back (half a second): only with dk_picdiag=1
     if (diag) diag_target(addr);
@@ -1877,9 +1886,13 @@ bool present(uint32_t addr) {
             const uint32_t wsi = g_si;
             const bool wts = g_open;
             if (wts) dkCmdBufReportCounter(g_cmd, DkCounter_Timestamp, dkMemBlockGetGpuAddr(g_slots[wsi].ts) + kWaitTs + 32 * pass), submit();
+            park_if_stopping(lock);
+            g_acquiring = true;
             lock.unlock();
             dkSwapchainAcquireImage(g_swap, &slot, &acq);
+            g_acquiring = false;
             lock.lock();
+            park_if_stopping(lock);
             dkQueueWaitFence(g_queue, &acq);
             if (wts && g_open && g_si == wsi) {
                 dkCmdBufReportCounter(g_cmd, DkCounter_Timestamp, dkMemBlockGetGpuAddr(g_slots[wsi].ts) + kWaitTs + 32 * pass + 16);
@@ -2056,6 +2069,19 @@ void shutdown() {
     if (!g_dev) return;
     slot_end();
     dkQueueWaitIdle(g_queue);
+}
+
+// Closing, from the main thread: takes the renderer's lock for good (every call into the renderer needs it, so none can reach
+// the GPU after this), lets the GPU finish and gives the window back. False when the drawing thread did not let go in time.
+bool stop(int ms) {
+    g_stopping = true;
+    while (!g_lock.try_lock()) { if (ms-- <= 0) return false; svcSleepThread(1000000); }
+    if (!g_dev) return true;
+    // waiting for the window's next image, it holds no lock; behind the HOME Menu that wait may not end
+    for (int i = 0; g_acquiring && i < 200; i++) svcSleepThread(1000000);
+    dkQueueWaitIdle(g_queue);
+    if (!g_acquiring) destroy_swapchain();
+    return true;
 }
 
 bool window_closed() { return win::closed(); }
