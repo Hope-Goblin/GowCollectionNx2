@@ -1,6 +1,6 @@
 # Building
 
-To play, follow the [tutorial in the README](../README.md#tutorial): the port comes ready made. This page is for building all of it from source.
+The two programs come ready made on the [Releases page](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest). For a new installation you also need the game files, made from your own copy: run `make-game-files.bat` (Windows) or `./make-game-files.sh your-game`, with the folder described below. The rest of this page is for building all of it from source.
 
 ## What you need
 
