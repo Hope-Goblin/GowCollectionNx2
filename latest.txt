@@ -1,4 +1,4 @@
-1.5
-en=Your game goes into the folder gow-game, as it is.
-es=Tu juego va en la carpeta gow-game, tal como está.
-fr=Ton jeu va dans le dossier gow-game, tel quel.
+1.6
+en=The games start and close cleanly.
+es=Los juegos se abren y se cierran sin errores.
+fr=Les jeux se lancent et se ferment sans erreur.
