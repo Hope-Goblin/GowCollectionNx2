@@ -16,8 +16,6 @@ Juega **God of War I y II** de forma nativa en una Switch 2 con kaiHEN usando tu
 
 **Conserva la carpeta del juego en la tarjeta.** Ambos juegos leen los datos directamente de esa carpeta. No hay que instalar nada más en la consola.
 
-*La nueva distribución de carpetas de la tarjeta SD aún no se ha probado en la consola.*
-
 | ![God of War](docs/menu1.jpg) | ![God of War II](docs/menu2.jpg) |
 |---|---|
 

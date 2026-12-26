@@ -16,8 +16,6 @@ Play **God of War I and II** natively on a Switch 2 running kaiHEN with your own
 
 **Keep the game folder on the card.** Both games read it directly. There is no separate installation on the console.
 
-*The new SD card layout has not yet been tested on hardware.*
-
 | ![God of War](docs/menu1.jpg) | ![God of War II](docs/menu2.jpg) |
 |---|---|
 
