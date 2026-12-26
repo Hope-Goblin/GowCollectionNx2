@@ -21,7 +21,7 @@ Play **God of War I and II** natively on a Switch 2 running kaiHEN with your own
 | ![God of War](docs/menu1.jpg) | ![God of War II](docs/menu2.jpg) |
 |---|---|
 
-[Game requirements](#which-game-you-need) · [Updating](#updating) · [Troubleshooting](#something-went-wrong) · [Questions](#questions) · [Thanks](#thanks)
+[Game requirements](#which-game-you-need) · [Game folder](#preparing-the-game-folder-yourself) · [Updating](#updating) · [Troubleshooting](#something-went-wrong) · [Questions](#questions) · [Thanks](#thanks)
 
 ## What you get
 
@@ -46,6 +46,30 @@ You need your own unpacked, decrypted copy of the collection (about 3 GB). The s
 | Content ID | `UP9000-PCSA00126_00-GOWCUS030100SHIP` |
 
 Other Vita regions, the PS3 collection and the PS2 originals are incompatible. The launchers cannot open `.pkg`, `.vpk` or `.iso` files directly. This project does not provide tools or keys to decrypt games.
+
+## Preparing the game folder yourself
+
+This port has no ISO and no unpacking step, on the PC or on the console. Both games read the `PCSA00126` folder as it is, so all you have to prepare is that folder:
+
+```
+gow-game/
+  PCSA00126/
+    System.psarc
+    exec/gow1_psp2_SCEA.psarc
+    exec/gow2_psp2_SCEA.psarc
+    exec/_movies/
+    sce_sys/
+```
+
+- Copy the whole folder and **leave the `.psarc` files packed**. The games open them directly.
+- The folder must already be decrypted. To check on Windows, put your own path in this PowerShell command:
+
+  ```powershell
+  -join [char[]][IO.File]::ReadAllBytes("C:\path\to\PCSA00126\System.psarc")[0..3]
+  ```
+
+  It should print `PSAR`. Anything else means that the copy is still encrypted or damaged, and it will not work.
+- **Do not delete `PCSA00126` from the SD card**, even after the games run. They read it every time. Once the card works, you can remove a duplicate on your PC, but keep a backup of your game somewhere.
 
 ## Updating
 
