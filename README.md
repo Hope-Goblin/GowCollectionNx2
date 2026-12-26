@@ -62,6 +62,7 @@ Turn on **Look for new versions** in the start screen options to check GitHub on
 |---|---|
 | The games are missing from the Homebrew Menu | Check that `GodOfWar1.nro` and `GodOfWar2.nro` are directly inside `/switch/`. |
 | The launcher cannot find your copy | Check the [game version](#which-game-you-need) and the path `/gow-game/PCSA00126/System.psarc`. If you see two nested `PCSA00126` folders, move the inner one up a level. |
+| **This copy of the game is encrypted** | Put a decrypted copy of `PCSA00126` in place of the one in `/gow-game/`. The same message appears if the game's archive is damaged. |
 | **Not enough memory** | Hold **R** while starting an installed game. Opening the Homebrew Menu from the album leaves too little memory. |
 | **Game files missing**, **The game file is damaged** or **Make your game file again** | Back up your saves, then extract the full **`-SD.zip`** again. Keep both launchers and the `/switch/gow-nx-sw2/` folders from the same release. |
 | **kaiHEN could not load the game** | Update kaiHEN, restart the console and try again. |

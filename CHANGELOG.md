@@ -1,5 +1,8 @@
 # Changes
 
+## Not released yet
+- When the copy of the game is still encrypted, the start screen says so. Before, the game opened and closed by itself seconds later.
+
 ## 1.5
 - The game has a folder of its own at the root of the SD card: `gow-game`. Paste your unpacked `PCSA00126` there, as it is. The old place, `switch/gow-nx-sw2/game`, still works.
 - When something is missing, the start screen says whether it is the game or the files that the PC makes, and where they go.

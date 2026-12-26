@@ -68,6 +68,17 @@ static std::string find_app(const std::string &name) {
     return found.empty() ? usual : found;
 }
 
+// An archive of the game begins with PSAR; one that is still encrypted begins with anything else. The menu's patch brings an
+// index of its own, so the game would open such a copy, show a picture and then stop without a word.
+static bool is_psarc(const std::string &path) {
+    char m[4] = {};
+    std::FILE *f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    const bool ok = std::fread(m, 1, 4, f) == 4 && !std::memcmp(m, "PSAR", 4);
+    std::fclose(f);
+    return ok;
+}
+
 void boot_mark(const char *what) {
     if (!std::strcmp(what, "game memory ready")) loading_step(0.12f, "code");
     else if (!std::strcmp(what, "modules linked")) loading_step(0.35f, "code");
@@ -338,6 +349,14 @@ int main(int, char **) {
             "Copy your unpacked God of War Collection, the folder PCSA00126, into the folder gow-game of the SD card. This file has to be there:\n\n" + psarc.substr(1),
             "Copia tu God of War Collection descomprimido, la carpeta PCSA00126, en la carpeta gow-game de la tarjeta SD. Tiene que quedar este archivo:\n\n" + psarc.substr(1),
             "Copie ton God of War Collection d\xC3\xA9" "compress\xC3\xA9, le dossier PCSA00126, dans le dossier gow-game de la carte SD. Ce fichier doit s'y trouver :\n\n" + psarc.substr(1)});
+    }
+    if (!is_psarc(psarc)) {
+        static const char *const t[3] = {"This copy of the game is encrypted", "Esta copia del juego est\xC3\xA1 cifrada", "Cette copie du jeu est chiffr\xC3\xA9" "e"};
+        const std::string l = "\n\n" + psarc.substr(1);
+        return stop("the game's archive is encrypted or damaged", t, {
+            "The game's files are here, but they cannot be read: they are still encrypted, or damaged. Put a decrypted copy of the folder PCSA00126 in their place. This is the file that was checked:" + l,
+            "Los archivos del juego est\xC3\xA1n aqu\xC3\xAD, pero no se pueden leer: siguen cifrados o est\xC3\xA1n da\xC3\xB1" "ados. Pon en su lugar una copia descifrada de la carpeta PCSA00126. Este es el archivo que se revis\xC3\xB3:" + l,
+            "Les fichiers du jeu sont l\xC3\xA0, mais ils sont illisibles : encore chiffr\xC3\xA9s, ou ab\xC3\xAEm\xC3\xA9s. Mets \xC3\xA0 leur place une copie d\xC3\xA9" "chiffr\xC3\xA9" "e du dossier PCSA00126. Voici le fichier v\xC3\xA9rifi\xC3\xA9 :" + l});
     }
     if (stat((g + "/shaders.pak").c_str(), &st) != 0 || look == GameFile::Missing) {
         static const char *const t[3] = {"Your game files are missing", "Faltan tus archivos del juego", "Il manque tes fichiers du jeu"};
