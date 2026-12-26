@@ -27,7 +27,7 @@ for n in 1 2; do
         | xargs -P"$JOBS" -I{} bash -c 'one ${PRE}g++ {} $O/rt/$(basename {} .cpp).o $ARCH -std=gnu++20 -O2 -w -DNX -D_GNU_SOURCE -DGOW=$n -DVERSION=\"$VERSION\" -D__ANDROID__ -include $RT/runtime/vitart/plat.h -include $PORT/src/nx_compat.h $IN'
     python3 "$PORT/src/ui/embed.py" $n "$O/ui_data.S"; "${PRE}gcc" $ARCH -c "$O/ui_data.S" -o "$O/rt/ui_data.o"
     E=$W/gow$n.elf
-    "${PRE}g++" -specs="$W/switch.specs" -mcpu=cortex-a78c+crypto -mtp=soft -ftls-model=local-exec -fPIE -Wl,--gc-sections -Wl,--no-relax -Wl,--wrap=svcUnmapTransferMemory -Wl,-Map,"$W/gow$n.map" \
+    "${PRE}g++" -specs="$W/switch.specs" -mcpu=cortex-a78c+crypto -mtp=soft -ftls-model=local-exec -fPIE -Wl,--gc-sections -Wl,--no-relax -Wl,--wrap=svcUnmapTransferMemory -Wl,--wrap=diagAbortWithResult -Wl,-Map,"$W/gow$n.map" \
         -L"$DEVKITPRO/libounce/lib" "$O"/rt/*.o "$DEVKITPRO/portlibs/switch2/lib/kaihen-jit.o" "$DRAKO3D/lib/libdrako3d.a" -lnx -lm -o "$E"
     bash "$W/src/checks/check-elf.sh" "$E"; bash "$W/src/checks/svc-audit.sh" "$E"
     tool() { command -v "$1" || find "$DEVKITPRO/tools" -name "$1" | head -1; }

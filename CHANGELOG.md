@@ -1,5 +1,11 @@
 # Changes
 
+## 1.6
+- The games start every time. With the loading page on screen, the game could stop before its first picture; that page is gone, and the start screen closes before the game opens the GPU.
+- Closing the game, from the HOME Menu or from its own menu, ends it cleanly. The drawing thread was still showing pictures while the program closed, and that ended in an error.
+- If the program breaks, `crash.txt` in the game's folder says where.
+- When the copy of the game is still encrypted, the start screen says so. Before, the game opened and closed by itself seconds later.
+
 ## 1.5
 - The game has a folder of its own at the root of the SD card: `gow-game`. Paste your unpacked `PCSA00126` there, as it is. The old place, `switch/gow-nx-sw2/game`, still works.
 - When something is missing, the start screen says whether it is the game or the files that the PC makes, and where they go.

@@ -333,35 +333,6 @@ bool run() {
     }
     return false;
 }
-void loading(float share, const char *what) {
-    static float drawn = -1;
-    static std::string last;
-    share = std::clamp(share, 0.f, 1.f);
-    if (drawn < 0 || share < drawn) drawn = std::min(drawn < 0 ? 0 : drawn, share);
-    drawn += (share - drawn) * 0.22f;
-    if (last != what) last = what;
-    Page &p = *g_page;
-    p.clear(), g_slab = false;
-    p.plate(0, 0, 900, H, 80);
-    for (int y = H - 340; y < H; y++) p.rect(0, y, W, 1, 0, std::min(150, (y - H + 340) * 150 / 160)); // the bar and the message stay readable
-    p.meander(L, 118, 224, 2, g_t->line, 190);
-    const int end = p.metal(Title, 108, L - 5, 256, g_t->metal_top, g_t->metal_bottom, "GOD OF WAR");
-    if (g_s.game == 2) p.metal(Title, 108, end + 34, 256, g_t->metal_top, g_t->metal_bottom, "II");
-    p.diamond(L, 306, 7, g_t->accent_edge), p.rect(L + 14, 306, 610, 1, g_t->line, 230);
-    const char *t = last == "shaders" ? tr("Preparing the shaders", "Preparando los shaders", "Préparation des shaders")
-                  : last == "start" ? tr("Opening the game", "Abriendo el juego", "Ouverture du jeu") : tr("Loading", "Cargando", "Chargement");
-    constexpr int y = H - 196, w = W - 2 * L;
-    p.text(Head, 32, L, y - 26, kText, t);
-    p.text_right(Strong, 30, W - L, y - 26, g_t->light, std::to_string((int)(drawn * 100 + 0.5f)) + "%");
-    p.rect(L, y, w, 10, 0, 170);
-    const int f = (int)(w * drawn);
-    p.rect(L, y, f, 10, g_t->accent_edge, 70), p.rect(L, y + 1, f, 8, g_t->accent, 255), p.rect(L, y + 1, f, 2, g_t->accent_edge, 220);
-    p.frame(L - 3, y - 3, w + 6, 16, g_t->line, 230);
-    p.diamond(L + f, y + 5, 11, g_t->accent_edge);
-    p.wrap(Body, 28, L, y + 68, w, 38, kSoft, std::string(deeds::kLead[g_lang]) + " " + deeds::kDeed[g_deed][g_lang]);
-    g_page_a = 1;
-    show();
-}
 void problem(const std::string &title, const std::string &text) {
     g_page->clear(), g_slab = false;
     const int y = heading(title.c_str());

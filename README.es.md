@@ -16,8 +16,6 @@ Juega **God of War I y II** de forma nativa en una Switch 2 con kaiHEN usando tu
 
 **Conserva la carpeta del juego en la tarjeta.** Ambos juegos leen los datos directamente de esa carpeta. No hay que instalar nada más en la consola.
 
-*La nueva distribución de carpetas de la tarjeta SD aún no se ha probado en la consola.*
-
 | ![God of War](docs/menu1.jpg) | ![God of War II](docs/menu2.jpg) |
 |---|---|
 
@@ -86,6 +84,7 @@ Activa **Buscar versiones nuevas** en las opciones de la pantalla de inicio para
 |---|---|
 | Los juegos no aparecen en el Homebrew Menu | Comprueba que `GodOfWar1.nro` y `GodOfWar2.nro` estén directamente dentro de `/switch/`. |
 | El programa no encuentra tu copia | Revisa la [versión del juego](#qué-juego-necesitas) y la ruta `/gow-game/PCSA00126/System.psarc`. Si hay dos carpetas `PCSA00126` una dentro de la otra, sube la de adentro un nivel. |
+| **Esta copia del juego está cifrada** | Pon una copia descifrada de `PCSA00126` en lugar de la que está en `/gow-game/`. El mismo mensaje aparece si el archivo del juego está dañado. |
 | **Falta memoria** | Mantén presionado **R** al iniciar un juego instalado. Abrir el Homebrew Menu desde el álbum deja muy poca memoria. |
 | **Faltan archivos del juego**, **El archivo del juego está dañado** o **Vuelve a crear tu archivo del juego** | Haz una copia de tus partidas y vuelve a extraer el **`-SD.zip`** completo. Los dos archivos `.nro` y las carpetas de `/switch/gow-nx-sw2/` deben ser de la misma versión. |
 | **kaiHEN no pudo cargar el juego** | Actualiza kaiHEN, reinicia la consola e inténtalo de nuevo. |

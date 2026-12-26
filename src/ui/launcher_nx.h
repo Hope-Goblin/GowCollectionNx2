@@ -7,9 +7,4 @@ bool screen_up();
 int screen_language();
 void screen_problem(const std::string &title, const std::string &text);
 void screen_close();
-void loading_begin();
-bool loading_frame();
-void loading_step(float share, const char *what); // any thread
-void loading_take_window();
-void loading_done();
 }

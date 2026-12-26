@@ -41,6 +41,7 @@ NX_NORETURN void __libnx_exit(int rc);
 }
 int vitart_main(int, char **);
 namespace vt { bool writes_wait(int ms); }
+namespace gvk::dk { bool stop(int ms); }
 
 namespace nxp {
 using ::Thread;
@@ -68,9 +69,18 @@ static std::string find_app(const std::string &name) {
     return found.empty() ? usual : found;
 }
 
+// An archive of the game begins with PSAR; one that is still encrypted begins with anything else. The menu's patch brings an
+// index of its own, so the game would open such a copy, show a picture and then stop without a word.
+static bool is_psarc(const std::string &path) {
+    char m[4] = {};
+    std::FILE *f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    const bool ok = std::fread(m, 1, 4, f) == 4 && !std::memcmp(m, "PSAR", 4);
+    std::fclose(f);
+    return ok;
+}
+
 void boot_mark(const char *what) {
-    if (!std::strcmp(what, "game memory ready")) loading_step(0.12f, "code");
-    else if (!std::strcmp(what, "modules linked")) loading_step(0.35f, "code");
     static std::mutex m;
     std::lock_guard<std::mutex> l(m);
     static bool first = true;
@@ -82,9 +92,33 @@ void boot_mark(const char *what) {
 }
 
 // The process ends through the applet, as an application closing itself: going back to the Homebrew Menu with the
-// game's threads alive would crash it.
+// game's threads alive would crash it. The services close in __libnx_exit, and a thread of the game that still used one then
+// (the renderer showing a picture, for one) stopped the program with an error. So they all stop first.
 static Thread *g_main = nullptr;
 static std::atomic<int> g_code{0};
+static std::atomic<bool> g_closing{false};
+static Handle g_threads[256]; // every thread of the game, the renderer and the sound; they never end (see entry())
+static std::atomic<uint32_t> g_thread_n{0};
+void thread_add() { const uint32_t i = g_thread_n++; if (i < 256) g_threads[i] = threadGetSelf()->handle; }
+bool files_hold();
+static void watchdog(void *) { svcSleepThread(4000000000ll); svcExitProcess(); }
+static void stop_everything() {
+    static Thread w;
+    if (R_SUCCEEDED(threadCreate(&w, watchdog, nullptr, nullptr, 0x4000, 0x20, -2))) threadStart(&w); // should any of this get stuck
+    const bool picture = gvk::dk::stop(1000), files = files_hold();
+    char b[80];
+    std::snprintf(b, sizeof b, "closing: picture %s, files %s", picture ? "stopped" : "busy", files ? "stopped" : "busy");
+    boot_mark(b); // the last line: a paused thread may hold a lock of the C library
+    const Handle me = threadGetSelf()->handle;
+    for (uint32_t i = 0; i < std::min<uint32_t>(g_thread_n, 256); i++)
+        if (g_threads[i] && g_threads[i] != me) svcSetThreadActivity(g_threads[i], ThreadActivity_Paused);
+}
+bool closing_fault() {
+    if (!g_closing) return false;
+    if (g_main && threadGetSelf() != g_main) for (;;) svcSleepThread(1000000000ll);
+    svcExitProcess();
+    return true;
+}
 [[noreturn]] void hard_exit(int code) {
     if (g_main && threadGetSelf() != g_main) { // the main thread leaves; this one waits for the end
         g_code = code, g_exit = true;
@@ -99,6 +133,8 @@ static std::atomic<int> g_code{0};
     std::snprintf(b, sizeof b, "exit %d", code);
     boot_mark(b);
     hostaudio::silence();
+    g_closing = true;
+    stop_everything();
     __nx_applet_exit_mode = 1;
     __libnx_exit(code);
 }
@@ -148,6 +184,7 @@ std::mutex g_pm;
 std::vector<Slot *> g_parked;
 void *entry(void *a) {
     Slot *s = static_cast<Slot *>(a);
+    nxp::thread_add();
     for (;;) {
         profile(s->name);
         vt::spike::thread(s->name.c_str());
@@ -238,14 +275,14 @@ bool render_banner(const std::vector<uint8_t> &, char, const std::string &, cons
 }
 namespace gvk {
 namespace win {
-bool create(const wchar_t *) { nxp::loading_take_window(); nwindowSetDimensions(nwindowGetDefault(), 1920, 1080); return true; }
+bool create(const wchar_t *) { nxp::boot_mark("opening the game's window"); nwindowSetDimensions(nwindowGetDefault(), 1920, 1080); return true; }
 void *hwnd() { return nwindowGetDefault(); }
 void pump() {}
 bool take_resized() { return false; }
 bool take_capture() { return false; }
 void mark_resized() {}
 void request_close() { nxp::g_exit = true; }
-void presented() { static bool once = false; if (!once) once = true, nxp::boot_mark("first picture shown"), nxp::loading_done(); }
+void presented() { static bool once = false; if (!once) once = true, nxp::boot_mark("first picture shown"); }
 bool closed() { return nxp::g_exit; }
 bool rect(int &x, int &y, int &w, int &h) { x = y = 0, w = 1920, h = 1080; return true; }
 bool pointer(float &, float &) { return false; }
@@ -266,6 +303,14 @@ static pthread_mutex_t g_pio[8] = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INIT
 // The kernel takes the pages of an IPC buffer away from the process while the call lasts: game memory never goes
 // straight to the file system, it passes through this buffer (another thread touching the same page would crash).
 static uint8_t *bounce(int k) { static uint8_t *b[8]; if (!b[k]) b[k] = static_cast<uint8_t *>(memalign(0x1000, 1 << 20)); return b[k]; } // under g_pio[k]
+// closing: nothing is read or written any more (a call under way ends first)
+}
+bool nxp::files_hold() {
+    int left = 1000;
+    for (auto &m : g_pio) while (pthread_mutex_trylock(&m)) { if (left-- <= 0) return false; svcSleepThread(1000000); }
+    return true;
+}
+extern "C" {
 static ssize_t pio(int fd, uint8_t *buf, size_t n, off_t off, bool wr) {
     const int k = fd & 7;
     pthread_mutex_lock(&g_pio[k]);
@@ -308,6 +353,7 @@ int main(int, char **) {
     const std::string g = game_dir(), name = GOW == 2 ? "gow2" : "gow1";
     mkdir("/switch", 0777), mkdir(g_root.c_str(), 0777), mkdir(g.c_str(), 0777), mkdir((g + "/data").c_str(), 0777);
     boot_mark("main");
+    std::remove((g + "/crash-before.txt").c_str()), std::rename((g + "/crash.txt").c_str(), (g + "/crash-before.txt").c_str()); // crash.txt is always this run's
     const AppletType at = appletGetAppletType();
     const size_t heap = (size_t)heapGetTotalSize(); // newlib's fake_heap_* read as 0 here: libounce's allocator owns the heap
     svcGetInfo(&g_cores, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0);
@@ -338,6 +384,14 @@ int main(int, char **) {
             "Copy your unpacked God of War Collection, the folder PCSA00126, into the folder gow-game of the SD card. This file has to be there:\n\n" + psarc.substr(1),
             "Copia tu God of War Collection descomprimido, la carpeta PCSA00126, en la carpeta gow-game de la tarjeta SD. Tiene que quedar este archivo:\n\n" + psarc.substr(1),
             "Copie ton God of War Collection d\xC3\xA9" "compress\xC3\xA9, le dossier PCSA00126, dans le dossier gow-game de la carte SD. Ce fichier doit s'y trouver :\n\n" + psarc.substr(1)});
+    }
+    if (!is_psarc(psarc)) {
+        static const char *const t[3] = {"This copy of the game is encrypted", "Esta copia del juego est\xC3\xA1 cifrada", "Cette copie du jeu est chiffr\xC3\xA9" "e"};
+        const std::string l = "\n\n" + psarc.substr(1);
+        return stop("the game's archive is encrypted or damaged", t, {
+            "The game's files are here, but they cannot be read: they are still encrypted, or damaged. Put a decrypted copy of the folder PCSA00126 in their place. This is the file that was checked:" + l,
+            "Los archivos del juego est\xC3\xA1n aqu\xC3\xAD, pero no se pueden leer: siguen cifrados o est\xC3\xA1n da\xC3\xB1" "ados. Pon en su lugar una copia descifrada de la carpeta PCSA00126. Este es el archivo que se revis\xC3\xB3:" + l,
+            "Les fichiers du jeu sont l\xC3\xA0, mais ils sont illisibles : encore chiffr\xC3\xA9s, ou ab\xC3\xAEm\xC3\xA9s. Mets \xC3\xA0 leur place une copie d\xC3\xA9" "chiffr\xC3\xA9" "e du dossier PCSA00126. Voici le fichier v\xC3\xA9rifi\xC3\xA9 :" + l});
     }
     if (stat((g + "/shaders.pak").c_str(), &st) != 0 || look == GameFile::Missing) {
         static const char *const t[3] = {"Your game files are missing", "Faltan tus archivos del juego", "Il manque tes fichiers du jeu"};
@@ -409,9 +463,8 @@ int main(int, char **) {
     }
     boot_mark("starting the game");
     g_main = threadGetSelf();
-    loading_begin();
+    screen_close(); // before the renderer opens the GPU
     vt::spawn_detached([] { const int r = vitart_main((int)av.size(), av.data()); vt::logf("nx: the game returned %d", r); g_exit = true; }, "start");
-    while (appletMainLoop() && !g_exit && loading_frame()) {}
     uint32_t n = 0;
     while (appletMainLoop() && !g_exit) { svcSleepThread(50000000); if (++n % (n < 1200 ? 5 : 100) == 0) vt::log_flush(); } // then every 5 s: the card is also what the game reads from
     hard_exit(g_code);

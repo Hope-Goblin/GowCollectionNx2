@@ -1,11 +1,10 @@
 // The start screen on the console: its window (a plain framebuffer, handed back before the renderer opens its own), the
-// controller, and the loading page that stays up while the game's thread prepares.
+// controller.
 #include "../nx.h"
 #include "launcher_nx.h"
 #include "launcher.h"
 #include "../nx_update.h"
 #include <switch.h>
-#include <atomic>
 #include <cstdio>
 #include <cstring>
 namespace nxp {
@@ -60,9 +59,6 @@ struct Console : launcher::Host {
     }
 };
 Console g_con;
-std::atomic<bool> g_loading{false}, g_want{false}, g_given{true};
-std::atomic<float> g_share{0};
-std::atomic<const char *> g_what{"code"};
 std::string g_mark; // a small file that says how the last start went
 void mark(char c) { if (std::FILE *f = std::fopen(g_mark.c_str(), "w")) std::fputc(c, f), std::fclose(f); }
 void unmark() { std::remove(g_mark.c_str()); }
@@ -102,33 +98,8 @@ bool screen_run() {
 bool screen_up() { return g_con.up; }
 int screen_language() { return launcher::language(); }
 void screen_problem(const std::string &title, const std::string &text) { unmark(), launcher::problem(title, text), screen_close(); }
+// The window has a session with the GPU of its own. The renderer may only open the GPU once that one is closed, so this comes
+// before the game's thread starts (a loading page that stayed up meanwhile kept both games from their first picture).
 void screen_close() { if (g_con.up) launcher::fade(), g_con.shut(), launcher::close(); }
 
-void loading_begin() {
-    if (!g_con.up) return;
-    if (g_was == 'l') { // the last loading page never reached the game: this time the window is free before anything else starts
-        boot_mark("loading page left out: the last start did not get past it");
-        screen_close(), unmark();
-        return;
-    }
-    mark('l');
-    g_given = false, g_loading = true;
-}
-bool loading_frame() { // main thread; false once the window went to the game
-    if (!g_loading) return false;
-    if (g_want) {
-        launcher::loading(1, "start");
-        screen_close();
-        g_loading = false, g_given = true;
-        return false;
-    }
-    launcher::loading(g_share, g_what);
-    return true;
-}
-void loading_step(float share, const char *what) { g_share = share, g_what = what; }
-void loading_take_window() { // the game's side, right before it opens its own window
-    g_want = true;
-    for (int i = 0; i < 3000 && !g_given; i++) svcSleepThread(1000000);
-}
-void loading_done() { unmark(); } // the first picture of the game is on the screen
 }
