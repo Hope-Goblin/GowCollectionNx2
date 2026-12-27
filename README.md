@@ -3,18 +3,27 @@
 Play **God of War I and II** natively on a Switch 2 running kaiHEN with your own copy of the PlayStation Vita collection.
 
 > [!TIP]
-> **[Download the latest release](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest)** and follow the installation instructions on that page.
-> Under **Assets**, choose the file ending in **`-update.zip`** if version 1.5 is already on your card. New here? Choose **`GowCollectionNx2-1.6.zip`** and make your game files once, on a PC, from your own copy.
+> **[Open the latest release](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest)** and download **`GowCollectionNx2-1.6-SD.zip`** under **Assets**.
+> The SD ZIP includes both launchers and their files. **No compilation required.** You supply one decrypted PS Vita folder for both games.
 
 *[En español](README.es.md)*
 
 ## Tutorial
 
-1. **First time:** [make your game files](docs/BUILDING.md) on a PC with Docker, then copy what is in `dist/` to the root of your **exFAT SD card** with at least **4 GB free**. **Updating from 1.5:** extract the `-update.zip` to the root of the card. Merge the `switch` folders if prompted. You should see `/switch/` and `/gow-game/` side by side.
-2. Copy your entire unpacked, decrypted **`PCSA00126`** folder (US Vita version **1.00**) into `/gow-game/`. Check that `/gow-game/PCSA00126/System.psarc` exists.
-3. Hold **R** while starting an installed game to open the Homebrew Menu. Choose **God of War I** or **God of War II**, then select **Play**.
+Already playing on this card? [Back up your saves](#updating) before updating.
 
-**Keep the game folder on the card.** Both games read it directly. There is no separate installation on the console.
+1. **Extract the SD ZIP to the root of your exFAT SD card** with at least **4 GB free**. Merge folders if prompted. You should see `/switch/` and `/gow-game/` side by side.
+2. **Copy the entire unpacked, decrypted `PCSA00126` folder into `/gow-game/`.** Use your own US Vita copy of God of War Collection, version **1.00**. Check for `/gow-game/PCSA00126/System.psarc`.
+3. **Hold R** while starting an installed game to open the Homebrew Menu. Choose **God of War I** or **God of War II**, then select **Play**.
+
+### Which folder do I use?
+
+| Folder on the SD card | What goes there |
+| --- | --- |
+| `/gow-game/` | **Your PS Vita game.** Place `PCSA00126` next to `GAME FILES GO HERE.txt` and leave it on the card. Both games read it directly. |
+| `/switch/` | **The port's files.** Leave `GodOfWar1.nro`, `GodOfWar2.nro` and `gow-nx-sw2/` as extracted. |
+
+If an older ZIP left a note inside `gow1/` or `gow2/`, you can ignore it. You only need one copy of `PCSA00126`.
 
 | ![God of War](docs/menu1.jpg) | ![God of War II](docs/menu2.jpg) |
 |---|---|
@@ -47,7 +56,7 @@ Other Vita regions, the PS3 collection and the PS2 originals are incompatible. T
 
 ## Preparing the game folder yourself
 
-This port has no ISO and no unpacking step, on the PC or on the console. Both games read the `PCSA00126` folder as it is, so all you have to prepare is that folder:
+Check that your copy includes these files and folders. Keep the rest of the folder intact.
 
 ```
 gow-game/
@@ -72,7 +81,7 @@ gow-game/
 ## Updating
 
 1. Back up both save folders on your SD card, `/switch/gow-nx-sw2/gow1/data/` and `/switch/gow-nx-sw2/gow2/data/`.
-2. Get the **`-update.zip`** file from the [latest release](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest). Merge its contents into the root of your card and replace the two programs. Your game files from 1.5 still work. You can leave an existing game folder in its previous location.
+2. Extract the **`-SD.zip`** from the [latest release](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest) to the root of the card. Merge the folders and replace matching files. Keep your existing game folder and saves in place.
 
 To move to a new card, repeat the [tutorial](#tutorial) and restore both save folders to the same paths.
 
@@ -86,7 +95,7 @@ Turn on **Look for new versions** in the start screen options to check GitHub on
 | The launcher cannot find your copy | Check the [game version](#which-game-you-need) and the path `/gow-game/PCSA00126/System.psarc`. If you see two nested `PCSA00126` folders, move the inner one up a level. |
 | **This copy of the game is encrypted** | Put a decrypted copy of `PCSA00126` in place of the one in `/gow-game/`. The same message appears if the game's archive is damaged. |
 | **Not enough memory** | Hold **R** while starting an installed game. Opening the Homebrew Menu from the album leaves too little memory. |
-| **Game files missing**, **The game file is damaged** or **Make your game file again** | Back up your saves, then copy your game files (`game.bin`, `shaders.pak`, `hlevars.txt` and `data/`) into `/switch/gow-nx-sw2/gow1/` and `gow2/` again. If you no longer have them, [make them again](docs/BUILDING.md). |
+| **Your game files are missing**, **The game file is damaged** or **Make your game file again** | [Back up your saves](#updating), then extract the full SD ZIP again. It includes `game.bin`, `shaders.pak`, `hlevars.txt` and `data/` for both games. You can skip the PC build mentioned in the error message. |
 | **kaiHEN could not load the game** | Update kaiHEN, restart the console and try again. |
 | The game stutters or closes | Open an issue with `log.txt` and `boot.txt` from `/switch/gow-nx-sw2/gow1/` or `/switch/gow-nx-sw2/gow2/`. |
 
@@ -96,7 +105,7 @@ Please never attach game files to an issue. That includes `game.bin`, `shaders.p
 
 **Do I need to compile anything or prepare separate ELF files?**
 
-To update from 1.5, no. For a new installation, yes: the game files are made from your own copy, on a PC with Docker, and that needs the game's programs as plain ELF files. [Building](docs/BUILDING.md) has the list.
+No. The SD ZIP works for first installs and updates. You only need to add your own decrypted `PCSA00126` folder.
 
 **What can I share?**
 

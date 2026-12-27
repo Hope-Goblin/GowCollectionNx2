@@ -3,18 +3,27 @@
 Juega **God of War I y II** de forma nativa en una Switch 2 con kaiHEN usando tu propia copia de la colección de PlayStation Vita.
 
 > [!TIP]
-> **[Descarga la última versión](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest)** y sigue las instrucciones de instalación de esa página.
-> En **Assets**, elige el archivo que termina en **`-update.zip`** si ya tienes la versión 1.5 en la tarjeta. ¿Es tu primera vez? Elige **`GowCollectionNx2-1.6.zip`** y crea tus archivos del juego una sola vez, en un PC, a partir de tu propia copia.
+> **[Abre la última versión](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest)** y descarga **`GowCollectionNx2-1.6-SD.zip`** en **Assets**.
+> El ZIP incluye los dos lanzadores y sus archivos. **No tienes que compilar nada.** Solo necesitas una copia descifrada de la colección de PS Vita para ambos juegos.
 
 *[In English](README.md)*
 
 ## Tutorial
 
-1. **Primera vez:** [crea tus archivos del juego](docs/BUILDING.md) en un PC con Docker y copia el contenido de `dist/` a la raíz de tu **tarjeta SD con formato exFAT** y al menos **4 GB libres**. **Si actualizas desde la 1.5:** extrae el `-update.zip` en la raíz de la tarjeta. Si te lo pide, combina las carpetas `switch`. Las carpetas `/switch/` y `/gow-game/` deben quedar al mismo nivel.
-2. Copia la carpeta **`PCSA00126`** completa, ya extraída y descifrada (versión **1.00** de Vita para Estados Unidos), dentro de `/gow-game/`. Comprueba que exista `/gow-game/PCSA00126/System.psarc`.
-3. Mantén presionado **R** mientras inicias un juego instalado para abrir el Homebrew Menu. Elige **God of War I** o **God of War II** y selecciona **Jugar**.
+Si ya juegas en esta tarjeta, [haz una copia de seguridad de tus partidas](#actualizar) antes de actualizar.
 
-**Conserva la carpeta del juego en la tarjeta.** Ambos juegos leen los datos directamente de esa carpeta. No hay que instalar nada más en la consola.
+1. **Extrae el ZIP en la raíz de tu tarjeta SD con formato exFAT** y al menos **4 GB libres**. Combina las carpetas si el sistema te lo pide. Debes ver `/switch/` y `/gow-game/` al mismo nivel.
+2. **Copia la carpeta `PCSA00126` completa, ya extraída y descifrada, dentro de `/gow-game/`.** Usa tu propia copia de God of War Collection para PS Vita, versión **1.00** de Estados Unidos. Comprueba que exista `/gow-game/PCSA00126/System.psarc`.
+3. **Mantén presionado R** mientras inicias un juego instalado para abrir el Homebrew Menu. Elige **God of War I** o **God of War II** y selecciona **Jugar**.
+
+### ¿Dónde va cada cosa?
+
+| Carpeta de la tarjeta SD | Contenido |
+| --- | --- |
+| `/gow-game/` | **Tu copia de PS Vita.** Coloca `PCSA00126` junto a `GAME FILES GO HERE.txt` y déjala en la tarjeta. Ambos juegos leen los datos directamente de esa carpeta. |
+| `/switch/` | **Los archivos del port.** Deja `GodOfWar1.nro`, `GodOfWar2.nro` y `gow-nx-sw2/` tal como quedaron al extraer el ZIP. |
+
+Si un ZIP anterior dejó una nota en `gow1/` o `gow2/`, puedes ignorarla. Solo necesitas una copia de `PCSA00126`.
 
 | ![God of War](docs/menu1.jpg) | ![God of War II](docs/menu2.jpg) |
 |---|---|
@@ -47,7 +56,7 @@ Las versiones de Vita de otras regiones, la colección de PS3 y los originales d
 
 ## Preparar la carpeta del juego por tu cuenta
 
-Este port no usa una ISO ni necesita descomprimir nada, ni en el PC ni en la consola. Los dos juegos leen la carpeta `PCSA00126` tal como está, así que solo tienes que preparar esa carpeta:
+Comprueba que tu copia incluya estos archivos y carpetas. Conserva también el resto del contenido.
 
 ```
 gow-game/
@@ -72,7 +81,7 @@ gow-game/
 ## Actualizar
 
 1. Haz una copia de seguridad de las dos carpetas de partidas guardadas de la tarjeta SD, `/switch/gow-nx-sw2/gow1/data/` y `/switch/gow-nx-sw2/gow2/data/`.
-2. Descarga el archivo **`-update.zip`** de la [última versión](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest). Combina el contenido con las carpetas de la raíz de la tarjeta y reemplaza los dos programas. Tus archivos del juego de la 1.5 siguen sirviendo. Si ya tenías el juego, puedes dejar su carpeta en la ubicación anterior.
+2. Extrae el archivo **`-SD.zip`** de la [última versión](https://github.com/Hope-Goblin/GowCollectionNx2/releases/latest) en la raíz de la tarjeta. Combina las carpetas y reemplaza los archivos que tengan el mismo nombre. Conserva la carpeta del juego y tus partidas en su ubicación actual.
 
 Para cambiar de tarjeta, repite el [tutorial](#tutorial) y restaura las dos carpetas de partidas guardadas en las mismas rutas.
 
@@ -86,7 +95,7 @@ Activa **Buscar versiones nuevas** en las opciones de la pantalla de inicio para
 | El programa no encuentra tu copia | Revisa la [versión del juego](#qué-juego-necesitas) y la ruta `/gow-game/PCSA00126/System.psarc`. Si hay dos carpetas `PCSA00126` una dentro de la otra, sube la de adentro un nivel. |
 | **Esta copia del juego está cifrada** | Pon una copia descifrada de `PCSA00126` en lugar de la que está en `/gow-game/`. El mismo mensaje aparece si el archivo del juego está dañado. |
 | **Falta memoria** | Mantén presionado **R** al iniciar un juego instalado. Abrir el Homebrew Menu desde el álbum deja muy poca memoria. |
-| **Faltan archivos del juego**, **El archivo del juego está dañado** o **Vuelve a crear tu archivo del juego** | Haz una copia de tus partidas y vuelve a copiar tus archivos del juego (`game.bin`, `shaders.pak`, `hlevars.txt` y `data/`) en `/switch/gow-nx-sw2/gow1/` y `gow2/`. Si ya no los tienes, [vuelve a crearlos](docs/BUILDING.md). |
+| **Faltan tus archivos del juego**, **El archivo del juego está dañado** o **Vuelve a crear tu archivo del juego** | [Haz una copia de seguridad de tus partidas](#actualizar) y vuelve a extraer el ZIP completo. Incluye `game.bin`, `shaders.pak`, `hlevars.txt` y `data/` para ambos juegos. Puedes omitir el paso de crear los archivos en el PC que menciona el mensaje de error. |
 | **kaiHEN no pudo cargar el juego** | Actualiza kaiHEN, reinicia la consola e inténtalo de nuevo. |
 | El juego se traba o se cierra | Abre un issue con los archivos `log.txt` y `boot.txt` de `/switch/gow-nx-sw2/gow1/` o `/switch/gow-nx-sw2/gow2/`. |
 
@@ -96,7 +105,7 @@ Por favor, nunca adjuntes archivos del juego a un issue. Esto incluye `game.bin`
 
 **¿Necesito compilar algo o preparar archivos ELF por separado?**
 
-Para actualizar desde la 1.5, no. Para una instalación nueva, sí: los archivos del juego se crean a partir de tu propia copia, en un PC con Docker, y hacen falta los programas del juego como archivos ELF sin cifrar. La lista está en [Building](docs/BUILDING.md).
+No. El mismo ZIP sirve para instalar por primera vez y para actualizar. Solo tienes que añadir tu propia carpeta `PCSA00126` ya descifrada.
 
 **¿Qué puedo compartir?**
 
