@@ -439,6 +439,16 @@ int main(int, char **) {
     static std::string sa[] = {name, "--app", app, "--data", g + "/data", "--hle-vars", g + "/hlevars.txt", "--log", g + "/log.txt", name, "libc", "libfios2"};
     static std::vector<char *> av;
     for (auto &s : sa) av.push_back(s.data());
+    // the button pictures: the menu's files with the Switch's, or the same ones with the game's own
+    if (std::FILE *f = std::fopen((g + "/data/vitart_options.ini").c_str(), "r")) {
+        char l[256];
+        const std::string own = g + "/data/mods-playstation";
+        struct stat st;
+        while (std::fgets(l, sizeof l, f))
+            if (!std::strncmp(l, "button_pictures=playstation", 27) && !stat((own + "/" + name + "_psp2_SCEA.psarc.vtpatch").c_str(), &st))
+                setenv("VITART_MODS_DIR", own.c_str(), 1), boot_mark("PlayStation button pictures");
+        std::fclose(f);
+    }
     // the American game has complete French and Spanish texts: the console's language picks them
     // (a language= line in data/vitart_options.ini decides when it is there: en, es, fr)
     {

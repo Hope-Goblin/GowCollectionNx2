@@ -22,6 +22,7 @@ struct Setup {
     std::string seen;          // which messages were shown (a small file)
     int console_language = 0;  // 0 English, 1 Spanish, 2 French
     std::string version;
+    bool buttons = false;      // the menu with PlayStation pictures is there to choose
 };
 bool open(Host &h, const Setup &s);
 void set(const char *key, const char *value); // an option, after open()

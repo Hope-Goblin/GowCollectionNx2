@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+- The quick time events show the Switch's buttons too. God of War II drew all of its own with the PlayStation symbols, and God of War the one of pressing Circle again and again.
+- A new option in the start screen, Button pictures: Switch or PlayStation. Only the pictures change; every action stays on the same button. It needs new menu files, made with `make-game-files`.
+
 ## 1.6
 - The games start every time. With the loading page on screen, the game could stop before its first picture; that page is gone, and the start screen closes before the game opens the GPU.
 - Closing the game, from the HOME Menu or from its own menu, ends it cleanly. The drawing thread was still showing pictures while the program closed, and that ended in an error.

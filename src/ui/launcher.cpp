@@ -63,7 +63,7 @@ struct Choice { const char *value; const char *name[3]; };
 struct Option { const char *key; const char *name[3]; const char *help[3]; int def; std::vector<Choice> is; };
 const std::vector<Option> &options() {
     static const Choice off = {"0", {"Off", "No", "Non"}}, on = {"1", {"On", "Sí", "Oui"}};
-    static const std::vector<Option> o = {
+    static std::vector<Option> o = {
         {"language", {"Language", "Idioma", "Langue"},
          {"The language of this screen and of the game's texts.", "El idioma de esta pantalla y de los textos del juego.", "La langue de cet écran et des textes du jeu."}, 0,
          {{"", {"Same as the console", "Igual que la consola", "Comme la console"}}, {"en", {"English", "English", "English"}}, {"es", {"Español", "Español", "Español"}}, {"fr", {"Français", "Français", "Français"}}}},
@@ -84,6 +84,11 @@ const std::vector<Option> &options() {
          {"A small bar over each enemy. The original game has none.", "Una barra pequeña sobre cada enemigo. El juego original no la tiene.", "Une petite barre au-dessus de chaque ennemi. Le jeu d'origine n'en a pas."}, 0, {off, on}},
         {"auto_qte", {"Automatic finishers", "Remates automáticos", "Coups de grâce automatiques"},
          {"The button sequences of the finishing moves press themselves.", "Las secuencias de botones de los remates se hacen solas.", "Les séquences de touches des coups de grâce se font toutes seules."}, 0, {off, on}},
+        {"button_pictures", {"Button pictures", "Dibujos de los botones", "Images des boutons"},
+         {"The buttons drawn by the game, quick time events included. Only the pictures change: every action stays on the same button.",
+          "Los botones que dibuja el juego, también en las secuencias de botones. Solo cambian los dibujos: cada acción sigue en el mismo botón.",
+          "Les touches affichées par le jeu, séquences comprises. Seules les images changent : chaque action reste sur la même touche."}, 0,
+         {{"switch", {"Switch", "Switch", "Switch"}}, {"playstation", {"PlayStation", "PlayStation", "PlayStation"}}}},
         {"update_check", {"Look for new versions", "Buscar versiones nuevas", "Chercher les mises à jour"},
          {"Asks GitHub at each start if there is a newer version of this port. It only tells you: nothing is downloaded.",
           "Pregunta a GitHub en cada inicio si hay una versión más nueva de este port. Solo te avisa: no descarga nada.",
@@ -91,6 +96,11 @@ const std::vector<Option> &options() {
         {"fps_counter", {"FPS counter", "Contador de FPS", "Compteur de FPS"},
          {"Shows the frame rate in a corner of the game.", "Muestra los cuadros por segundo en una esquina del juego.", "Affiche les images par seconde dans un coin du jeu."}, 0, {off, on}},
     };
+    static const bool once = [] { // nothing to choose without the second menu file
+        if (!g_s.buttons) o.erase(std::find_if(o.begin(), o.end(), [](const Option &e) { return !std::strcmp(e.key, "button_pictures"); }));
+        return true;
+    }();
+    (void)once;
     return o;
 }
 int g_news = 0;
@@ -201,7 +211,7 @@ void paint_options() {
     Page &p = *g_page;
     int y = heading(tr("Options", "Opciones", "Options"));
     const auto &o = options();
-    for (int i = 0; i <= (int)o.size(); i++, y += 64) {
+    for (int i = 0; i <= (int)o.size(); i++, y += 57) {
         const bool sel = i == g_opt;
         if (sel) slab_at(L - 32, y, 1060);
         if (i == (int)o.size()) {
@@ -244,9 +254,9 @@ void paint_controls() {
     y += 28;
     for (auto &e : r) p.button(L, y + 12, e.b, ""), p.text(Body, 33, L + 200, y + 12, kText, e.t[g_lang]), y += 60;
     p.wrap(Body, 29, L, y + 26, 1000, 38, kSoft,
-           tr("These are the usual controls. Everything else, such as magic and chests, is shown on screen with the Switch's own button pictures, and the full list is in the game's own menus.",
-              "Estos son los controles de siempre. Lo demás, como la magia y los cofres, aparece en pantalla con los botones de la Switch, y la lista completa está en los menús del juego.",
-              "Ce sont les commandes habituelles. Le reste, comme la magie et les coffres, s'affiche à l'écran avec les touches de la Switch, et la liste complète est dans les menus du jeu."));
+           tr("These are the usual controls. Everything else, such as magic and chests, is shown on screen with its button, and the full list is in the game's own menus.",
+              "Estos son los controles de siempre. Lo demás, como la magia y los cofres, aparece en pantalla con su botón, y la lista completa está en los menús del juego.",
+              "Ce sont les commandes habituelles. Le reste, comme la magie et les coffres, s'affiche à l'écran avec sa touche, et la liste complète est dans les menus du jeu."));
     footer({{"B", tr("Back", "Volver", "Retour")}});
 }
 void paint_credits() {

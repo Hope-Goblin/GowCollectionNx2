@@ -8,8 +8,9 @@ for n in 1 2; do # the port: built here, or the one that came with the release
 done
 [ "${NO_GAME:-}" ] || cp -ru "$GAME/PCSA00126" "$DIST/gow-game/"
 for n in 1 2; do
-    mkdir -p "$G/gow$n/data/mods" "$G/gow$n/data/texpack_switch"
+    mkdir -p "$G/gow$n/data/mods" "$G/gow$n/data/mods-playstation" "$G/gow$n/data/texpack_switch"
     cp "$W/shaders$n.pak" "$G/gow$n/shaders.pak"; cp "$W/gen$n/gow$n.hlevars.txt" "$G/gow$n/hlevars.txt"; cp "$W/game$n.bin" "$G/gow$n/game.bin"
+    cp "$W/menu/playstation/gow${n}_psp2_SCEA.psarc.vtpatch" "$G/gow$n/data/mods-playstation/"
     cp "$W/menu/gow${n}_psp2_SCEA.psarc.vtpatch" "$G/gow$n/data/mods/"; cp -r "$W/menu/texpack_switch/gow$n" "$G/gow$n/data/texpack_switch/"
 done
 cp "$PORT/docs/ON-THE-CONSOLE.txt" "$DIST/README.txt"

@@ -23,7 +23,7 @@ index e78dffe..e9d63a5 100644
      },
      'it': {
 diff --git a/tools/gow_menu_mod.py b/tools/gow_menu_mod.py
-index e11b069..1a3eb78 100644
+index e11b069..1d77636 100644
 --- a/tools/gow_menu_mod.py
 +++ b/tools/gow_menu_mod.py
 @@ -37,11 +37,11 @@ import psarc_gxp as P  # noqa: E402
@@ -94,7 +94,7 @@ index e11b069..1a3eb78 100644
          old={1: ('MessageTips', 'A'), 2: ('MusicVolume', 'A'), 3: ('SFXVolume', 'A'), 4: ('Controller', 'B'),
               5: ('FlightControls', 'A'), 6: ('Return', 'B')},
          y=(-165.0, 207.5), row_k=1.0, frames=(9, 10, 11), kx=19, x_state='4',
-@@ -163,6 +163,8 @@ def configure(game, mods=(), lang=''):
+@@ -163,11 +163,14 @@ def configure(game, mods=(), lang=''):
      for page in PAGES.values():
          for i, st in enumerate(page):
              Y[st] = y1 if KEY.get(st) == 'back' else y0 + step * i
@@ -103,7 +103,13 @@ index e11b069..1a3eb78 100644
      FIRST_NEW, LAST_NEW = min(KEY), max(KEY)
      LO = 4 if game == 'gow2' else 0  # quadro dos rótulos e profundidade das animações (versão 0x1b do FLP)
  
-@@ -655,6 +657,9 @@ def justify(f, pm):
+ 
+ configure('gow1')
++BOX = None     # Switch: part of the menu's model -> x0, y0, x1, y1 (shapes, set for each file)
+ LAST_KBM = []  # trocas dos ícones de teclado do último FLP escrito (mod_flp)
+ VALUE_RISE = 25.0  # unidades da linha
+ VALUE_SHIFT = 70.0  # linhas de ação: o valor mais perto do rótulo (na linha selecionada ele saía da tela)
+@@ -655,6 +658,9 @@ def justify(f, pm):
      def key_x(k):
          return struct.unpack_from('<h', f.xforms[struct.unpack_from('<H', k, 4)[0]], 0x10)[0] / 16
  
@@ -113,7 +119,7 @@ index e11b069..1a3eb78 100644
      def shift(keys, dx):
          for k in keys:
              if struct.unpack_from('<H', k, 2)[0] < len(f.handlers):
-@@ -683,6 +688,7 @@ def justify(f, pm):
+@@ -683,6 +689,7 @@ def justify(f, pm):
          else:
              st_ = f.statics[idx]
              edge = x0 + struct.unpack_from('<h', st_.h, 0x10)[0] / 16
@@ -121,7 +127,7 @@ index e11b069..1a3eb78 100644
          shift(lab_keys, t_left - edge)
          # valores: o grupo inteiro anda junto, até a borda direita do elemento mais à direita
          edge = None
-@@ -701,7 +707,7 @@ def justify(f, pm):
+@@ -701,7 +708,7 @@ def justify(f, pm):
                      # valor das linhas novas: alinhado à direita na própria caixa
                      d[0x1e] = 1
                  bx, _, bw, _ = struct.unpack_from('<hhHH', d, 0x16)
@@ -130,7 +136,7 @@ index e11b069..1a3eb78 100644
              elif nm == 'Opt':  # valor das linhas originais com setas: o texto passa a ser alinhado à direita
                  ik = f.c7[idx].anims[0][1][0]
                  it, ii = f.handlers[struct.unpack_from('<H', ik, 2)[0]]
-@@ -719,7 +725,7 @@ def justify(f, pm):
+@@ -719,7 +726,7 @@ def justify(f, pm):
          if edge is not None:
              # linhas de ação ("Press X", "Confirm"): o texto é mais largo que On/Off e, na linha selecionada, que
              # cresce a partir da origem, passava da borda da tela; a margem direita delas fica VALUE_SHIFT para dentro
@@ -139,7 +145,7 @@ index e11b069..1a3eb78 100644
              for keys in values:
                  shift(keys, tr - edge)
  
-@@ -728,6 +734,10 @@ def mod_flp(b, icons=True):
+@@ -728,6 +735,10 @@ def mod_flp(b, icons=True):
      f = flp.FLP(b)
      pm = f.c7[obj(f, named(f.root, f, 'PauseMenu'), 7)]
      sfx = f.c7[obj(f, named(pm, f, 'SFXVolume'), 7)]  # linha SFX Volume
@@ -150,22 +156,70 @@ index e11b069..1a3eb78 100644
      if CFG['dyn_label']:  # GoW2: o rótulo da linha é um texto dinâmico (variável de texto traduzido)
          sfx_label_dyn = f.dyns[obj(f, struct.unpack_from('<H', sfx.anims[0][1][0], 2)[0], 5)]
      else:
-@@ -1099,8 +1109,12 @@ def main():
+@@ -901,6 +912,8 @@ def mod_flp(b, icons=True):
+ 
+     # ---- ícones dos botões com as teclas quando o teclado/mouse está em uso
+     swaps = kbm_flp.add_kbm_icons(f, GAME, LO) if icons else []
++    if icons:
++        print('  prompts:', *kbm_flp.switch_prompts(f, GAME, BOX))
+     if GAME == 'gow1':
+         hud_pack_layout(f)
+     if os.environ.get('VT_HUD_STRETCH') != '1':
+@@ -1054,10 +1067,28 @@ def localized(names, kind, base):
+     return out
+ 
+ 
++def shapes(w):
++    """Switch: the size of each shape of the menu in this file: its model is the one with most parts."""
++    import gmdl
++    best, o = [], 0
++    while o + 32 <= len(w):
++        tag, flags, size = struct.unpack_from('<HHI', w, o)
++        if w[o + 36:o + 40] == b'GMDL' and struct.unpack_from('>I', w, o + 52)[0] > len(best):
++            best = gmdl.parse(w[o + 32:o + 32 + size])[1]
++        o += 32 + (((size + 15) & ~15) if tag not in CFG['nobody'] else 0)
++
++    def box(part):
++        p = best[part].streams['POS0'][1][:, :2]
++        return (*p.min(0).tolist(), *p.max(0).tolist())
++    return box
++
++
+ def main():
++    global BOX
+     psarc, out = sys.argv[1], sys.argv[2]
+     dump = sys.argv[sys.argv.index('--dump') + 1] if '--dump' in sys.argv else None
+     game = 'gow2' if 'gow2' in os.path.basename(psarc).lower() else 'gow1'
++    icons = '--playstation' not in sys.argv  # Switch: the menu lines alone, with the game's own button pictures
+     # --modlist <mods/modlist.tsv>: página Mods com os mods instalados (tools/vitart_modkit.py escreve a lista)
+     modlist = sys.argv[sys.argv.index('--modlist') + 1] if '--modlist' in sys.argv else None
+     # --lang <código>: os textos do menu do vitart nesse idioma (Settings > Idioma do jogo)
+@@ -1099,8 +1130,13 @@ def main():
          # o menu de pausa em cada idioma do jogo: o inglês e as versões oficiais em francês e espanhol (o jogo
          # carrega essas quando o idioma do sistema é o francês ou o espanhol; runtime/vitart/hle_sys.cpp)
          for name, rn in localized(names, 'pause', rname):
 +            configure(game, (), {'s': 'es', 'f': 'fr'}.get(rn.decode()[-1:].lower() if rn != rname else '', ''))
 +            print(name, rn, LANG or 'en')
              w = WAD_OVERRIDE.get(name) or P.read_file(fh, ents[names.index(name) + 1], zs, block)
-             new_flp = mod_flp(rotular(wad_get(w, rn, rtag), rn) if rn == rname and '_VitaTV' in name else wad_get(w, rn, rtag))
+-            new_flp = mod_flp(rotular(wad_get(w, rn, rtag), rn) if rn == rname and '_VitaTV' in name else wad_get(w, rn, rtag))
++            BOX = shapes(w)
++            new_flp = mod_flp(rotular(wad_get(w, rn, rtag), rn) if rn == rname and '_VitaTV' in name else wad_get(w, rn, rtag), icons)
 +            if LAST_KBM:
 +                new_flp = bake(new_flp, LAST_KBM)
              files[name] = wad_replace(w, rn, new_flp, rtag)
              if LAST_KBM:
                  kbm.append((name, new_flp, LAST_KBM))
-@@ -1114,8 +1128,8 @@ def main():
+@@ -1109,13 +1145,15 @@ def main():
+                 open(os.path.join(dump, name.replace('/', '_') + '.flp'), 'wb').write(new_flp)
+         # menu principal (Shell): só os ícones de teclado
+         stag, sname = CFG['shell']
+-        for name, sn in localized(names, 'shell', sname):
++        for name, sn in localized(names, 'shell', sname) if icons else ():
+             w = WAD_OVERRIDE.get(name) or P.read_file(fh, ents[names.index(name) + 1], zs, block)
              f = flp.FLP(rotular(wad_get(w, sn, stag), sn) if sn == sname and '_VitaTV' in name else wad_get(w, sn, stag))
++            BOX = shapes(w)
              swaps = kbm_flp.add_kbm_icons(f, GAME, LO)
++            print('  prompts:', *kbm_flp.switch_prompts(f, GAME, BOX))
              new_flp = f.write()
 +            new_flp = bake(new_flp, kbm_flp.locate(new_flp, swaps))
              files[name] = wad_replace(w, sn, new_flp, stag)
@@ -173,7 +227,7 @@ index e11b069..1a3eb78 100644
      for name, body in WAD_OVERRIDE.items():
          if name in names and name not in files:
              files[name] = body
-@@ -1128,7 +1142,16 @@ def main():
+@@ -1128,7 +1166,16 @@ def main():
      if out == '-':
          return
      build_patch(psarc, files, out)
@@ -192,10 +246,10 @@ index e11b069..1a3eb78 100644
  
  def write_kbm(kbm, path):
 diff --git a/tools/kbm_atlas.py b/tools/kbm_atlas.py
-index d908136..0586c63 100644
+index d908136..428bebe 100644
 --- a/tools/kbm_atlas.py
 +++ b/tools/kbm_atlas.py
-@@ -31,8 +31,8 @@ CELLS = {  # glifo: (u0, u1, v0, v1)
+@@ -31,8 +31,14 @@ CELLS = {  # glifo: (u0, u1, v0, v1)
      106: (28.9, 49.0, 83.6, 106.3),
  }
  # ícone de cada rótulo (os outros rótulos, como "1-4", ficam com as letras da fonte em cima do disco)
@@ -203,16 +257,27 @@ index d908136..0586c63 100644
 -              'ESC': 105, 'WASD': 106, 'SHIFT': 94, '1': 95, '2': 91, '3': 92, '4': 93}
 +# Switch 2: only capitals that Spanish never uses
 +ICON_GLYPH = {'SPACE': 90, 'RMB': 95, 'F': 104, 'LMB': 101, 'Q': 89, 'R': 103, 'CTRL': 91, 'E': 92, 'TAB': 105, 'ESC': 94}
++# Switch: the cells of those letters as the game reads them, whole texels (measured on the letters' own shapes), and how
++# far a letter hangs below its line (the cedilla of 91)
++CELLS.update({90: (28, 53, 30, 55), 95: (179, 199, 30, 55), 104: (186, 212, 1, 26), 101: (102, 128, 57, 81), 89: (1, 26, 30, 55),
++              103: (158, 184, 1, 26), 91: (133, 155, 30, 55), 92: (53, 73, 84, 108), 105: (1, 25, 84, 108), 94: (157, 177, 30, 55)})
++DROP = {91: 12.4}
++LEAN = {89: -2.1, 90: -2.1, 92: 2.1, 94: 2.1, 95: 2.1, 105: 2.1}  # and how far to the side it starts
  SCALE = 4
  
  
 diff --git a/tools/kbm_flp.py b/tools/kbm_flp.py
-index 1edc518..cd392ba 100644
+index 1edc518..7087bc1 100644
 --- a/tools/kbm_flp.py
 +++ b/tools/kbm_flp.py
-@@ -22,12 +22,9 @@ LABELS = {
-              'XButtonGreek': 'SPACE', 'TriangleButtonGreek': 'RMB', 'CircleButtonGreek': 'F',
-              'SquareButtonGreek': 'LMB', 'XButtonPress': 'SPACE', 'R2ButtonPress': 'E', 'R2ButtonStatic': 'E',
+@@ -19,15 +19,12 @@ import kbm_atlas
+ # rótulo de cada ícone. E e R trocam entre os jogos: E = interagir (R2 no GoW1, R1 no GoW2).
+ LABELS = {
+     'gow1': {'XButton': 'SPACE', 'TriangleButton': 'RMB', 'CircleButton': 'F', 'SquareButton': 'LMB',
+-             'XButtonGreek': 'SPACE', 'TriangleButtonGreek': 'RMB', 'CircleButtonGreek': 'F',
+-             'SquareButtonGreek': 'LMB', 'XButtonPress': 'SPACE', 'R2ButtonPress': 'E', 'R2ButtonStatic': 'E',
++             'R2ButtonStatic': 'E',  # the quick time events: see switch_prompts
++            
               'L1Button': 'Q', 'L2Button': 'CTRL', 'R1Button': 'R', 'R2Button': 'E', 'StartButton': 'TAB',
 -             'SelectButton': 'ESC', 'Joystick': 'WASD', 'DpadButton': '1-4', 'UpButton': '1',
 -             'RightButton': '2', 'DownButton': '3', 'LeftButton': '4'},
@@ -225,3 +290,128 @@ index 1edc518..cd392ba 100644
  }
  # tamanho da letra pelo número de caracteres (escala da fonte; os textos do menu usam 400)
  SCALE = {1: 440, 2: 360, 3: 300, 4: 240, 5: 200}
+@@ -162,10 +159,10 @@ def add_kbm_icons(f, game, lo):
+             # Medido: o quadro do glifo mede ~2,16 unidades do HUD por texel do atlas na escala 1 e vai da
+             # origem para a direita e para cima.
+             u0, u1, v0, v1 = kbm_atlas.CELLS[g]
+-            m = ICON_H * k / ((v1 - v0) * 2.16)
++            m = ICON_H * k / (min(u1 - u0, v1 - v0) * 2.16)
+             wq, hq = (u1 - u0) * 2.16 * m, (v1 - v0) * 2.16 * m
+             ch = next(chr(c) for c, gg in enumerate(font.cmap) if gg == g)
+-            targets = [(mesh_for(ch), _new_xf(f, m, m, cx - wq / 2, cy + hq / 2))]
++            targets = [(mesh_for(ch), _new_xf(f, m, m, cx - wq / 2 - kbm_atlas.LEAN.get(g, 0) * m, cy + hq / 2 - kbm_atlas.DROP.get(g, 0) * m))]
+         while len(c.anims) < len(targets):  # elementos a mais: escondidos (escala zero) no modo controle
+             hd = bytearray(c.anims[0][0])
+             struct.pack_into('<H', hd, lo, max(struct.unpack_from('<H', a[0], lo)[0] for a in c.anims) + 1)
+@@ -204,9 +201,9 @@ def add_kbm_icons(f, game, lo):
+                     if idx == n:  # fundo -> ícone, centrado no fundo e na escala dele
+                         a_, d_, cx, cy = _xf(f, t_own)
+                         k = (a_ + d_) / 2
+-                        m = ICON_H * k / ((v1 - v0) * 2.16)
++                        m = ICON_H * k / (min(u1 - u0, v1 - v0) * 2.16)
+                         wq, hq = (u1 - u0) * 2.16 * m, (v1 - v0) * 2.16 * m
+-                        target = (mesh_for(ch), _new_xf(f, m, m, cx - wq / 2, cy + hq / 2))
++                        target = (mesh_for(ch), _new_xf(f, m, m, cx - wq / 2 - kbm_atlas.LEAN.get(g, 0) * m, cy + hq / 2 - kbm_atlas.DROP.get(g, 0) * m))
+                     else:
+                         target = (h_hidden, t_zero)
+                     f.xforms.append(bytearray(f.xforms[t_own if t_own < len(f.xforms) else 0]))
+@@ -223,10 +220,10 @@ def add_kbm_icons(f, game, lo):
+         if g is None:
+             return None
+         u0, u1, v0, v1 = kbm_atlas.CELLS[g]
+-        m = h / ((v1 - v0) * 2.16)
++        m = h / (min(u1 - u0, v1 - v0) * 2.16)
+         wq, hq = (u1 - u0) * 2.16 * m, (v1 - v0) * 2.16 * m
+         ch = next(chr(cc) for cc, gg in enumerate(font.cmap) if gg == g)
+-        return mesh_for(ch), _new_xf(f, m, m, cx - wq / 2, cy + hq / 2)
++        return mesh_for(ch), _new_xf(f, m, m, cx - wq / 2 - kbm_atlas.LEAN.get(g, 0) * m, cy + hq / 2 - kbm_atlas.DROP.get(g, 0) * m)
+ 
+     def swap_key(kk, target, why):
+         t_own = struct.unpack_from('<H', kk, 4)[0]
+@@ -284,6 +281,86 @@ def add_kbm_icons(f, game, lo):
+     return swaps
+ 
+ 
++# Switch: the prompts of the quick time events. add_kbm_icons leaves them alone: they are animated, or their symbol is a
++# shape of its own. Here the symbol itself becomes the button's picture, so the prompt keeps its disc, movement and fades.
++# A symbol is known by its colour, the same in every language of both games.
++SYMBOL = {'ff9999': 'CROSS', '559900': 'TRIANGLE', '004bcc': 'CIRCLE', '0064cc': 'CIRCLE', '283ccc': 'SQUARE', '9966ff': 'SQUARE'}
++PROMPT = 1.42   # the picture's size, in widths of the symbol it replaces
++
++
++def switch_prompts(f, game, box):
++    """box(part) -> x0, y0, x1, y1 of a shape. Returns the names of what was replaced."""
++    font, mesh_for = f.fonts[0], _glyph_meshes(f)
++    label = {b: k for k, b in kbm_atlas.PAD[game].items()}
++    done = []
++
++    def picture(button, cx, cy, size, flat=1.0):  # a clip that holds the button's picture around (cx, cy)
++        g = kbm_atlas.ICON_GLYPH[label[button]]
++        u0, u1, v0, v1 = kbm_atlas.CELLS[g]
++        m = size / (min(u1 - u0, v1 - v0) * 2.16)
++        ch = next(chr(c) for c, gg in enumerate(font.cmap) if gg == g)
++        t = _new_xf(f, m, m * flat, cx - ((u1 - u0) * 1.08 + kbm_atlas.LEAN.get(g, 0)) * m, cy + ((v1 - v0) * 1.08 - kbm_atlas.DROP.get(g, 0)) * m * flat)
++        c = flp.Clip()
++        c.h = bytearray(next(x.h for x in f.c7 if x.frames == 1 and not x.labels))
++        c.frames, c.labels = 1, []
++        one = bytearray(8)
++        struct.pack_into('<H', one, 4 if f.g2 else 0, 1)
++        c.anims = [[one, [bytearray(struct.pack('<HHHHH', 0, mesh_for(ch), t, 0, 0xffff))]]]
++        w, hh = (u1 - u0) * 1.08 * m, (v1 - v0) * 1.08 * m * flat  # the box around it, in sixteenths
++        struct.pack_into('<4h', c.h, 14 if f.g2 else 6, *(round(16 * v) for v in (cx - w, cy - hh, cx + w, cy + hh)))
++        f.c7.append(c)
++        return 7, len(f.c7) - 1
++
++    def hide(keys):
++        for k in keys:
++            struct.pack_into('<HH', k, 2, h_hidden, t_zero)
++
++    h_hidden, t_zero = mesh_for('E'), _new_xf(f, 0, 0, 0, 0)
++    for h, (t, i) in enumerate(list(f.handlers)):
++        if t != 1 or not f.meshes[i].mats:
++            continue
++        b = SYMBOL.get(f.meshes[i].mats[0][:3].hex())
++        if b is None:
++            continue
++        x0, y0, x1, y1 = box(struct.unpack_from('<H', f.meshes[i].h, 4 if f.g2 else 0)[0])
++        flat = (y1 - y0) / (x1 - x0)
++        f.handlers[h] = picture(b, (x0 + x1) / 2, (y0 + y1) / 2, PROMPT * (68 if x1 - x0 > 60 else x1 - x0), flat if flat < .7 else 1.0)
++        done.append(b)
++
++    def named_text(h):  # the variable of a changing text
++        t, i = f.handlers[h] if h < len(f.handlers) else (0, 0)
++        return (f.s(struct.unpack_from('<H', f.dyns[i], 0)[0]) or '').replace('TextLE', 'TextL').replace('TextRE', 'TextR') if t == 5 else None
++
++    # GoW2, L1 and R1 one after the other: plate, "1" and letter -> plate and picture
++    for c in f.c7[:]:
++        first = [struct.unpack_from('<H', k[0], 2)[0] if k else 0xffff for _, k in c.anims]
++        names = [named_text(h) for h in first]
++        if '/:StaticText1' not in names or '/:StaticTextL' not in names or '/:StaticTextR' not in names:
++            continue
++        for n, v in enumerate(names):
++            if v == '/:StaticText1':
++                hide(c.anims[n][1])
++            elif v in ('/:StaticTextL', '/:StaticTextR'):
++                f.handlers.append(picture(v[-1] + '1', 0, 0, 92))
++                plate = c.anims[n - 2][1]
++                assert len(plate) == len(c.anims[n][1])
++                for k, pk in zip(c.anims[n][1], plate):
++                    _, _, x, y = _xf(f, struct.unpack_from('<H', pk, 4)[0])
++                    struct.pack_into('<HH', k, 2, len(f.handlers) - 1, _new_xf(f, 1, 1, x, y))
++                done.append(v[-1] + '1')
++    # GoW1, R2 pressed again and again: plate, "2" and "R" -> picture
++    h = _icon_clips(f, {'R2ButtonPress'}).get('R2ButtonPress')
++    if h is not None:
++        c = f.c7[f.handlers[struct.unpack_from('<H', f.c7[f.handlers[h][1]].anims[0][1][0], 2)[0]][1]]
++        kinds = [f.handlers[struct.unpack_from('<H', k[0], 2)[0]][0] for _, k in c.anims]
++        if kinds == [1, 1, 4, 4]:  # (the Vita's own version, which the port never shows, is drawn another way)
++            f.handlers.append(picture('R2', 0, 0, 66))
++            for k in c.anims[1][1]:
++                struct.pack_into('<H', k, 2, len(f.handlers) - 1)
++            hide(c.anims[2][1]), hide(c.anims[3][1])
++            done.append('R2')
++    return done
++
+ def locate(flp_bytes, swaps):
+     """Posições das chaves originais no FLP escrito: [(nome, posição, original, teclado)]; cada uma é única."""
+     out = []

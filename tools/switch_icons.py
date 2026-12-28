@@ -100,9 +100,9 @@ def main():
     at[..., :3] = 255
     at = Image.fromarray(at, 'RGBA')
     for label, g in K.ICON_GLYPH.items():
-        u0, u1, v0, v1 = K.CELLS[g]
-        at.paste((0, 0, 0, 0), (round((u0 - 1.4) * S), round((v0 - 1.8) * S), round((u1 + 1.4) * S), round((v1 + 1.8) * S)))
-        x0, x1, y0, y1 = round(u0 * S + 2), round(u1 * S - 2), round(v0 * S + 2), round(v1 * S - 2)
+        u0, u1, v0, v1 = (round(S * x) for x in K.CELLS[g])
+        at.paste((0, 0, 0, 0), (u0, v0, u1, v1))
+        x0, x1, y0, y1 = u0 + 6, u1 - 6, v0 + 6, v1 - 6
         at.paste(icon(BUTTON[K.PAD[game][label]], x1 - x0, y1 - y0), (x0, y0))
     d = f'{out}/texpack_switch/{game}'
     os.makedirs(d, exist_ok=True)

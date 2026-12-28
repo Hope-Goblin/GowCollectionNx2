@@ -75,6 +75,8 @@ int screen_open(const std::string &dir, const std::string &options, int game, co
     }
     launcher::Setup s;
     s.game = game, s.options = options, s.seen = root() + "/messages.txt", s.version = version;
+    struct stat st;
+    s.buttons = !stat((dir + "/data/mods-playstation/gow" + std::to_string(game) + "_psp2_SCEA.psarc.vtpatch").c_str(), &st);
     u64 lc = 0;
     if (R_SUCCEEDED(setInitialize())) {
         if (R_SUCCEEDED(setGetSystemLanguage(&lc))) { char l[9] = {}; std::memcpy(l, &lc, 8); s.console_language = !std::strncmp(l, "es", 2) ? 1 : !std::strncmp(l, "fr", 2) ? 2 : 0; boot_mark(l); }

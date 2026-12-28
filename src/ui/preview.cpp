@@ -50,7 +50,7 @@ int main(int argc, char **a) {
            {502, Y, nullptr}, {560, 0, "main2"}, {561, Down, nullptr}, {562, Down, nullptr}, {600, A, nullptr}, {720, 0, "problem"}, {730, Plus, nullptr}};
     if (std::getenv("NEWS")) h.s = {{10, Down, nullptr}, {11, A, nullptr}, {12, Up, nullptr}, {13, Up, nullptr}, {14, Up, nullptr}, {15, Right, nullptr}, {60, 0, "news_wait"}, {90, 0, "news_options"}, {91, B, nullptr}, {150, 0, "news_main"}, {160, Up, nullptr}, {161, A, nullptr}, {730, Plus, nullptr}};
     Setup s;
-    s.game = a[1][0] - '0', s.console_language = a[2][0] - '0', s.version = "1.4  \xC2\xB7  Hope Goblin", s.options = g_dir + "/options.ini", s.seen = g_dir + "/seen.txt";
+    s.game = a[1][0] - '0', s.console_language = a[2][0] - '0', s.version = "1.4  \xC2\xB7  Hope Goblin", s.options = g_dir + "/options.ini", s.seen = g_dir + "/seen.txt", s.buttons = true;
     remove(s.options.c_str());
     auto t0 = std::chrono::steady_clock::now();
     if (!open(h, s)) return 2;
