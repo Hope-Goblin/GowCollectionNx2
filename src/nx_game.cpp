@@ -2,12 +2,14 @@
 #include "nx.h"
 #include "game_file.h"
 #include "nx_game.h"
+#include "nx_thumb.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <malloc.h>
 #include <unistd.h>
+#include <unordered_map>
 #include <vector>
 #ifdef __linux__
 #include <sys/mman.h>
@@ -24,6 +26,34 @@ int bind(const void *api, uint8_t *mem) {
     if (static_cast<const arc_host_api *>(api)->abi != ARC_HOST_ABI || mem != guest_window()) return -1;
     std::memcpy(&g_host, api, sizeof g_host);
     return 0;
+}
+// The functions the translator left with a stop where a jump table was (nx_thumb.cpp): they start with a jump to the
+// interpreter instead. Every game file made so far has them; the player does not have to make it again.
+constexpr uint32_t kRun[] = {
+#if GOW == 2
+    0x81072FAC,             // how a save ended
+#else
+    0x81064106, 0x81064984, // the save screen, how a save ended
+#endif
+    0x821008D4, 0x82106AD4, // libfios2: what an error of a file means
+};
+struct Range { arc_func *tab; uint32_t lo, n; } g_code[3]; // the game, libc, libfios2
+std::unordered_map<uint32_t, uint32_t> g_stubs; // calls to the system or another module: where they are, and their number
+arc_func thumb_find(uint32_t a) {
+    for (const Range &m : g_code) if (const uint32_t i = ((a & ~1u) - m.lo) >> 1; i < m.n) return m.tab[i];
+    return nullptr;
+}
+bool thumb_import(arc_ctx *c, uint32_t stub) {
+    const auto it = g_stubs.find(stub);
+    if (it == g_stubs.end()) return false;
+    g_host.import_call(c, it->second, stub);
+    return true;
+}
+void thumb_stop(arc_ctx *c, uint32_t pc, const char *why) { g_host.fatal(c, pc, why); }
+void send_to_thumb(uint8_t *code, uint32_t addr) { // code: arc_func(ctx), as it is before it is mapped
+    const uint32_t i[4] = {0x52800001u | (addr & 0xFFFF) << 5, 0x72A00001u | (addr >> 16) << 5, 0x58000051u, 0xD61F0220u}; // mov w1, addr; ldr x17, next; br x17
+    void (*const to)(arc_ctx *, uint32_t) = thumb_run;
+    std::memcpy(code, i, 16), std::memcpy(code + 16, &to, 8);
 }
 uint64_t total(const uint8_t *p, size_t bytes) { // pack_game.py's
     const uint64_t *a = reinterpret_cast<const uint64_t *>(p);
@@ -84,7 +114,12 @@ GameFile game_file_load(const std::string &path) {
     for (uint64_t i = 0; i < h.relocs; i++) {
         uint64_t v;
         if (places[i] > h.size - 8 || (std::memcpy(&v, img + places[i], 8), v > h.size)) return GameFile::Damaged;
+        const uint64_t to = v;
         v += (uint64_t)at, std::memcpy(img + places[i], &v, 8);
+        uint32_t key;
+        if (places[i] < 8) continue;
+        std::memcpy(&key, img + places[i] - 8, 4); // an arc_func_entry: the address in the game, then the function
+        for (const uint32_t f : kRun) if (key == f && to + 24 <= h.size) send_to_thumb(img + to, f);
     }
     auto here = [&](const void *p) { return img + (static_cast<const uint8_t *>(p) - at); }; // an address of the image, before it is mapped
     gf_head g;
@@ -118,6 +153,12 @@ GameFile game_file_load(const std::string &path) {
         for (unsigned k = 0; k < c; k++) if (const uint32_t at_ = (f[k].key - lo[i]) >> 1; at_ < n[i]) tab[i][at_] = f[k].fn;
         g_mod[i] = {g.mod[i].name, bind, g.mod[i].get_table, g.mod[i].get_segments, g.mod[i].get_module};
     }
+    for (int m = 0; m < 3; m++) {
+        g_code[m] = {tab[m], lo[m], n[m]};
+        const arc_module_info *info = g.mod[m].get_module();
+        for (unsigned i = 0; i < info->import_count; i++) if (info->imports[i].kind == 0) g_stubs[info->imports[i].stub] = info->imports[i].nid;
+    }
+    thumb_setup({guest_window(), thumb_find, thumb_import, thumb_stop});
     g_up = true;
     return GameFile::Ok;
 }
