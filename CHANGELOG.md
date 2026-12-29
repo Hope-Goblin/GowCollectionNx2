@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 1.7
 - God of War: saving no longer stops the game. A part of the game's code, the save screen, had not been translated, in every version so far. The port now runs that part from your copy of the game, so `game.bin` stays as it is.
 - Both games: the same fault was in what happens after a save that fails and after a file that cannot be read.
 - The quick time events show the Switch's buttons too. God of War II drew all of its own with the PlayStation symbols, and God of War the one of pressing Circle again and again.
