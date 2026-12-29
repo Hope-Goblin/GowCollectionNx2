@@ -23,7 +23,7 @@ index e78dffe..e9d63a5 100644
      },
      'it': {
 diff --git a/tools/gow_menu_mod.py b/tools/gow_menu_mod.py
-index e11b069..1d77636 100644
+index e11b069..ef8641d 100644
 --- a/tools/gow_menu_mod.py
 +++ b/tools/gow_menu_mod.py
 @@ -37,11 +37,11 @@ import psarc_gxp as P  # noqa: E402
@@ -165,7 +165,7 @@ index e11b069..1d77636 100644
      if GAME == 'gow1':
          hud_pack_layout(f)
      if os.environ.get('VT_HUD_STRETCH') != '1':
-@@ -1054,10 +1067,28 @@ def localized(names, kind, base):
+@@ -1054,10 +1067,71 @@ def localized(names, kind, base):
      return out
  
  
@@ -185,6 +185,49 @@ index e11b069..1d77636 100644
 +    return box
 +
 +
++# Switch: the button that turns over an enemy's head is a solid of its own, a dark disc and an orange ring on each side.
++# The ring's 48 points and 48 triangles become the letter A, which turns about its upright axis and reads the same from behind.
++LETTER_A = [(-1.9, 6.5), (1.9, 6.5), (6.6, -6.5), (3.5, -6.5), (2.49, -3.7), (-2.49, -3.7), (-3.5, -6.5), (-6.6, -6.5),
++            (0, 3.18), (1.58, -1.2), (-1.58, -1.2)]
++FACES_A = [(0, 1, 8), (1, 2, 9), (1, 9, 8), (2, 3, 4), (2, 4, 9), (0, 10, 7), (0, 8, 10), (7, 5, 6), (7, 10, 5), (10, 9, 4), (10, 4, 5)]
++SOLID = {'gow1': ('r_perma', 'r_permf', 'r_perms', 'athn01f'), 'gow2': ('r_perma', 'r_perme')}
++
++
++def solid_button(w):
++    import gmdl
++    b = bytearray(w)
++    done, o = set(), 0
++    while o + 32 <= len(w):
++        tag, flags, size = struct.unpack_from('<HHI', w, o)
++        nm, at = w[o + 8:o + 32].split(b'\0')[0], o + 32
++        if size and nm == b'~MD_Minigamecircle':
++            m = gmdl.parse(w[at:at + size])[1][1]
++            ring = m.objects[1]
++            pos = m.streams['POS0'][1]
++            old = pos[ring.v0:ring.v0 + ring.vn].tobytes()
++            idx = struct.pack('>%dH' % ring.in_, *m.indices[ring.i0:ring.i0 + ring.in_])
++            assert (len(m.objects), ring.vn, ring.in_, w.count(old, at, at + size), w.count(idx, at, at + size)) == (2, 48, 144, 1, 1)
++            z = max(p[2] for p in pos[ring.v0:])
++            pts = [(x, y, s, 1) for s in (-z, z) for x, y in LETTER_A]
++            tri = [ring.v0 + k + i for k in (0, len(LETTER_A)) for t in FACES_A for i in t]
++            pts += pts[:1] * (48 - len(pts))
++            tri += tri[:1] * (144 - len(tri))
++            i, j = w.index(old, at, at + size), w.index(idx, at, at + size)
++            b[i:i + len(old)] = struct.pack('<192f', *(v for q in pts for v in q))
++            b[j:j + len(idx)] = struct.pack('>144H', *tri)
++            paint = m.streams['COL0'][1][ring.v0:ring.v0 + ring.vn].tobytes()  # the PS TV's files have the orange here too
++            assert w.count(paint, at, at + size) == 1
++            i = w.index(paint, at, at + size)
++            b[i:i + len(paint)] = struct.pack('<4e', 1, 1, 1, 1) * 48
++            done.add('letter')
++        elif size and nm in (b'MAT_orangebutton', b'MAT_Circle_orangebutton'):
++            struct.pack_into('<3f', b, at + 8, .93, .93, .93)
++            done.add('colour')
++        o += 32 + (((size + 15) & ~15) if tag not in CFG['nobody'] else 0)
++    assert done == {'letter', 'colour'}, done
++    return bytes(b)
++
++
  def main():
 +    global BOX
      psarc, out = sys.argv[1], sys.argv[2]
@@ -194,7 +237,7 @@ index e11b069..1d77636 100644
      # --modlist <mods/modlist.tsv>: página Mods com os mods instalados (tools/vitart_modkit.py escreve a lista)
      modlist = sys.argv[sys.argv.index('--modlist') + 1] if '--modlist' in sys.argv else None
      # --lang <código>: os textos do menu do vitart nesse idioma (Settings > Idioma do jogo)
-@@ -1099,8 +1130,13 @@ def main():
+@@ -1099,8 +1173,13 @@ def main():
          # o menu de pausa em cada idioma do jogo: o inglês e as versões oficiais em francês e espanhol (o jogo
          # carrega essas quando o idioma do sistema é o francês ou o espanhol; runtime/vitart/hle_sys.cpp)
          for name, rn in localized(names, 'pause', rname):
@@ -209,7 +252,7 @@ index e11b069..1d77636 100644
              files[name] = wad_replace(w, rn, new_flp, rtag)
              if LAST_KBM:
                  kbm.append((name, new_flp, LAST_KBM))
-@@ -1109,13 +1145,15 @@ def main():
+@@ -1109,16 +1188,25 @@ def main():
                  open(os.path.join(dump, name.replace('/', '_') + '.flp'), 'wb').write(new_flp)
          # menu principal (Shell): só os ícones de teclado
          stag, sname = CFG['shell']
@@ -227,7 +270,17 @@ index e11b069..1d77636 100644
      for name, body in WAD_OVERRIDE.items():
          if name in names and name not in files:
              files[name] = body
-@@ -1128,7 +1166,16 @@ def main():
++    if icons:
++        with open(psarc, 'rb') as fh:
++            for f in SOLID[game]:
++                for name in ('wad/%s.wad_psp2' % f, 'wad/_VitaTV/%s.wad_psp2' % f):
++                    if name in names:
++                        files[name] = solid_button(files.get(name) or P.read_file(fh, ents[names.index(name) + 1], zs, block))
++                        print(name, 'solid button')
+     if files_out:
+         for name, body in files.items():
+             dst = os.path.join(files_out, *name.split('/'))
+@@ -1128,7 +1216,16 @@ def main():
      if out == '-':
          return
      build_patch(psarc, files, out)
